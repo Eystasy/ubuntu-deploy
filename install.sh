@@ -26,55 +26,55 @@ EOF
 
 while (($#)); do
   case "$1" in
-  --ref)
-    [[ $# -ge 2 ]] || {
-      echo "--ref 缺少参数" >&2
+    --ref)
+      [[ $# -ge 2 ]] || {
+        echo "--ref 缺少参数" >&2
+        exit 2
+      }
+      REF="$2"
+      shift 2
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || {
+        echo "--repo 缺少参数" >&2
+        exit 2
+      }
+      REPO_URL="$2"
+      shift 2
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    --env)
+      [[ $# -ge 2 && -r "$2" ]] || {
+        echo "--env 需要一个可读的配置文件" >&2
+        exit 2
+      }
+      ENV_FILE="$2"
+      shift 2
+      ;;
+    --deploy)
+      DEPLOY=1
+      shift
+      ;;
+    --local)
+      LOCAL=1
+      shift
+      ;;
+    --no-menu)
+      NO_MENU=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "未知参数: $1" >&2
+      usage
       exit 2
-    }
-    REF="$2"
-    shift 2
-    ;;
-  --repo)
-    [[ $# -ge 2 ]] || {
-      echo "--repo 缺少参数" >&2
-      exit 2
-    }
-    REPO_URL="$2"
-    shift 2
-    ;;
-  --dry-run)
-    DRY_RUN=1
-    shift
-    ;;
-  --env)
-    [[ $# -ge 2 && -r "$2" ]] || {
-      echo "--env 需要一个可读的配置文件" >&2
-      exit 2
-    }
-    ENV_FILE="$2"
-    shift 2
-    ;;
-  --deploy)
-    DEPLOY=1
-    shift
-    ;;
-  --local)
-    LOCAL=1
-    shift
-    ;;
-  --no-menu)
-    NO_MENU=1
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "未知参数: $1" >&2
-    usage
-    exit 2
-    ;;
+      ;;
   esac
 done
 

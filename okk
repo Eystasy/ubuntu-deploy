@@ -81,51 +81,51 @@ while (($#)); do
     continue
   fi
   case "$1" in
-  --dry-run)
-    OKKK_DRY_RUN=1
-    shift
-    ;;
-  --yes)
-    OKKK_YES=1
-    shift
-    ;;
-  --verbose)
-    OKKK_VERBOSE=1
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --set)
-    [[ $# -ge 2 && "$2" == *=* ]] || {
-      echo "--set 需要 KEY=VAL 参数" >&2
+    --dry-run)
+      OKKK_DRY_RUN=1
+      shift
+      ;;
+    --yes)
+      OKKK_YES=1
+      shift
+      ;;
+    --verbose)
+      OKKK_VERBOSE=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --set)
+      [[ $# -ge 2 && "$2" == *=* ]] || {
+        echo "--set 需要 KEY=VAL 参数" >&2
+        exit 2
+      }
+      OKKK_SETTINGS+=("$2")
+      shift 2
+      ;;
+    --type | --name | --domain | --title | --email | --language)
+      [[ $# -ge 2 ]] || {
+        echo "$1 缺少参数" >&2
+        exit 2
+      }
+      POSITIONAL+=("$1" "$2")
+      shift 2
+      ;;
+    --manual | --skip-dns-check | --purge | --redirect-root)
+      POSITIONAL+=("$1")
+      shift
+      ;;
+    --*)
+      echo "未知参数: $1" >&2
+      usage >&2
       exit 2
-    }
-    OKKK_SETTINGS+=("$2")
-    shift 2
-    ;;
-  --type | --name | --domain | --title | --email | --language)
-    [[ $# -ge 2 ]] || {
-      echo "$1 缺少参数" >&2
-      exit 2
-    }
-    POSITIONAL+=("$1" "$2")
-    shift 2
-    ;;
-  --manual | --skip-dns-check | --purge | --redirect-root)
-    POSITIONAL+=("$1")
-    shift
-    ;;
-  --*)
-    echo "未知参数: $1" >&2
-    usage >&2
-    exit 2
-    ;;
-  *)
-    POSITIONAL+=("$1")
-    shift
-    ;;
+      ;;
+    *)
+      POSITIONAL+=("$1")
+      shift
+      ;;
   esac
 done
 set -- "${POSITIONAL[@]}"
@@ -295,22 +295,22 @@ run_module_inner() {
   # shellcheck source=/dev/null
   source "$file"
   case "$action" in
-  install) mod_install ;;
-  status) mod_status ;;
-  update)
-    if declare -F mod_update >/dev/null 2>&1; then
-      mod_update
-    elif [[ "$module" =~ ^(nezha|kuma|vaultwarden|memos|linkding)$ ]]; then
-      local app_dir="${APP_ROOT:-/opt/okkk/apps}/$module"
-      if [[ "$OKKK_DRY_RUN" != 1 && ! -f "$app_dir/compose.yaml" ]]; then die "$module 尚未安装。"; fi
-      run docker compose --project-directory "$app_dir" -f "$app_dir/compose.yaml" pull
-      run docker compose --project-directory "$app_dir" -f "$app_dir/compose.yaml" up -d
-    elif [[ "$module" == docker ]]; then
-      log_info "Docker Engine 由系统包管理器维护；请运行 apt update && apt upgrade。"
-    else die "模块 $module 暂未提供自动更新策略；请按上游升级流程操作。"; fi
-    ;;
-  uninstall) mod_uninstall ;;
-  *) die "未知模块操作：$action" ;;
+    install) mod_install ;;
+    status) mod_status ;;
+    update)
+      if declare -F mod_update >/dev/null 2>&1; then
+        mod_update
+      elif [[ "$module" =~ ^(nezha|kuma|vaultwarden|memos|linkding)$ ]]; then
+        local app_dir="${APP_ROOT:-/opt/okkk/apps}/$module"
+        if [[ "$OKKK_DRY_RUN" != 1 && ! -f "$app_dir/compose.yaml" ]]; then die "$module 尚未安装。"; fi
+        run docker compose --project-directory "$app_dir" -f "$app_dir/compose.yaml" pull
+        run docker compose --project-directory "$app_dir" -f "$app_dir/compose.yaml" up -d
+      elif [[ "$module" == docker ]]; then
+        log_info "Docker Engine 由系统包管理器维护；请运行 apt update && apt upgrade。"
+      else die "模块 $module 暂未提供自动更新策略；请按上游升级流程操作。"; fi
+      ;;
+    uninstall) mod_uninstall ;;
+    *) die "未知模块操作：$action" ;;
   esac
 }
 
@@ -340,12 +340,12 @@ show_status() {
   local module="${1:-}" f
   if [[ -n "$module" ]]; then
     case "$module" in
-    wordpress | typecho)
-      [[ "${EUID}" -eq 0 ]] || die "站点状态需要 root 权限。"
-      registry_site_list | awk -v t="$module" 'NR==1 || $2==t'
-      ;;
-    swap | trim | base | caddy | php-mariadb | docker | xui | hysteria2 | warp | nezha | kuma | vaultwarden | memos | linkding | backup | ssh-hardening | bark) run_module "$module" status ;;
-    *) state_get "$module" ;;
+      wordpress | typecho)
+        [[ "${EUID}" -eq 0 ]] || die "站点状态需要 root 权限。"
+        registry_site_list | awk -v t="$module" 'NR==1 || $2==t'
+        ;;
+      swap | trim | base | caddy | php-mariadb | docker | xui | hysteria2 | warp | nezha | kuma | vaultwarden | memos | linkding | backup | ssh-hardening | bark) run_module "$module" status ;;
+      *) state_get "$module" ;;
     esac
   else
     printf '%-20s %s\n' "模块" "状态"
@@ -364,96 +364,96 @@ site_dispatch() {
   local action="${1:-}" name="" domain="" title="" email="" language="zh_CN" type="wordpress" manual=0 skip_dns=0 purge=0 redirect=0
   shift || true
   case "$action" in
-  list)
-    [[ $# -eq 0 ]] || die "用法: okk site list"
-    [[ "${EUID}" -eq 0 ]] || die "站点列表需要 root 权限。"
-    registry_site_list
-    return 0
-    ;;
-  add)
-    while (($#)); do
-      case "$1" in
-      --type)
-        [[ $# -ge 2 ]] || die "缺少类型参数。"
-        type="${2:-}"
-        shift 2
-        ;;
-      --name)
-        [[ $# -ge 2 ]] || die "缺少实例名参数。"
-        name="${2:-}"
-        shift 2
-        ;;
-      --domain)
-        [[ $# -ge 2 ]] || die "缺少域名参数。"
-        domain="${2:-}"
-        shift 2
-        ;;
-      --title)
-        [[ $# -ge 2 ]] || die "缺少站点标题参数。"
-        title="${2:-}"
-        shift 2
-        ;;
-      --email)
-        [[ $# -ge 2 ]] || die "缺少管理员邮箱参数。"
-        email="${2:-}"
-        shift 2
-        ;;
-      --language)
-        [[ $# -ge 2 ]] || die "缺少语言参数。"
-        language="${2:-}"
-        shift 2
-        ;;
-      --manual)
-        manual=1
-        shift
-        ;;
-      --skip-dns-check)
-        skip_dns=1
-        shift
-        ;;
-      --redirect-root)
-        redirect=1
-        shift
-        ;;
-      *) die "未知 site add 参数：$1" ;;
-      esac
-    done
-    [[ "$type" == wordpress || "$type" == typecho ]] || die "站点类型仅支持 wordpress 或 typecho。"
-    [[ -n "$name" && -n "$domain" ]] || die "用法: okk site add --type wordpress|typecho --name blog --domain blog.example.com [--title 标题 --email admin@example.com]"
-    title="${title:-$name}"
-    email="${email:-${SITE_ADMIN_EMAIL:-admin@$domain}}"
-    # shellcheck disable=SC1091
-    source "$ROOT_DIR/modules/sites/wordpress.sh"
-    if [[ "$type" == wordpress ]]; then
-      # shellcheck disable=SC2031
-      site_add "$name" "$domain" "$title" "$email" "$language" "$manual" "$skip_dns" "$redirect"
-    else
+    list)
+      [[ $# -eq 0 ]] || die "用法: okk site list"
+      [[ "${EUID}" -eq 0 ]] || die "站点列表需要 root 权限。"
+      registry_site_list
+      return 0
+      ;;
+    add)
+      while (($#)); do
+        case "$1" in
+          --type)
+            [[ $# -ge 2 ]] || die "缺少类型参数。"
+            type="${2:-}"
+            shift 2
+            ;;
+          --name)
+            [[ $# -ge 2 ]] || die "缺少实例名参数。"
+            name="${2:-}"
+            shift 2
+            ;;
+          --domain)
+            [[ $# -ge 2 ]] || die "缺少域名参数。"
+            domain="${2:-}"
+            shift 2
+            ;;
+          --title)
+            [[ $# -ge 2 ]] || die "缺少站点标题参数。"
+            title="${2:-}"
+            shift 2
+            ;;
+          --email)
+            [[ $# -ge 2 ]] || die "缺少管理员邮箱参数。"
+            email="${2:-}"
+            shift 2
+            ;;
+          --language)
+            [[ $# -ge 2 ]] || die "缺少语言参数。"
+            language="${2:-}"
+            shift 2
+            ;;
+          --manual)
+            manual=1
+            shift
+            ;;
+          --skip-dns-check)
+            skip_dns=1
+            shift
+            ;;
+          --redirect-root)
+            redirect=1
+            shift
+            ;;
+          *) die "未知 site add 参数：$1" ;;
+        esac
+      done
+      [[ "$type" == wordpress || "$type" == typecho ]] || die "站点类型仅支持 wordpress 或 typecho。"
+      [[ -n "$name" && -n "$domain" ]] || die "用法: okk site add --type wordpress|typecho --name blog --domain blog.example.com [--title 标题 --email admin@example.com]"
+      title="${title:-$name}"
+      email="${email:-${SITE_ADMIN_EMAIL:-admin@$domain}}"
       # shellcheck disable=SC1091
-      source "$ROOT_DIR/modules/sites/typecho.sh"
-      # shellcheck disable=SC2031
-      site_add_typecho "$name" "$domain" "$title" "$email" "$language" "$skip_dns" "$redirect" "$manual"
-    fi
-    ;;
-  enable)
-    name="${1:-}"
-    [[ -n "$name" && $# -eq 1 ]] || die "用法: okk site enable <名称>"
-    # shellcheck disable=SC1091
-    source "$ROOT_DIR/modules/sites/wordpress.sh"
-    site_enable "$name"
-    ;;
-  remove)
-    name="${1:-}"
-    [[ -n "$name" ]] || die "用法: okk site remove <名称> [--purge]"
-    shift
-    while (($#)); do
-      case "$1" in --purge) purge=1 ;; *) die "未知 site remove 参数：$1" ;; esac
+      source "$ROOT_DIR/modules/sites/wordpress.sh"
+      if [[ "$type" == wordpress ]]; then
+        # shellcheck disable=SC2031
+        site_add "$name" "$domain" "$title" "$email" "$language" "$manual" "$skip_dns" "$redirect"
+      else
+        # shellcheck disable=SC1091
+        source "$ROOT_DIR/modules/sites/typecho.sh"
+        # shellcheck disable=SC2031
+        site_add_typecho "$name" "$domain" "$title" "$email" "$language" "$skip_dns" "$redirect" "$manual"
+      fi
+      ;;
+    enable)
+      name="${1:-}"
+      [[ -n "$name" && $# -eq 1 ]] || die "用法: okk site enable <名称>"
+      # shellcheck disable=SC1091
+      source "$ROOT_DIR/modules/sites/wordpress.sh"
+      site_enable "$name"
+      ;;
+    remove)
+      name="${1:-}"
+      [[ -n "$name" ]] || die "用法: okk site remove <名称> [--purge]"
       shift
-    done
-    # shellcheck disable=SC1091
-    source "$ROOT_DIR/modules/sites/wordpress.sh"
-    site_remove "$name" "$purge"
-    ;;
-  *) die "用法: okk site add|list|enable|remove ..." ;;
+      while (($#)); do
+        case "$1" in --purge) purge=1 ;; *) die "未知 site remove 参数：$1" ;; esac
+        shift
+      done
+      # shellcheck disable=SC1091
+      source "$ROOT_DIR/modules/sites/wordpress.sh"
+      site_remove "$name" "$purge"
+      ;;
+    *) die "用法: okk site add|list|enable|remove ..." ;;
   esac
 }
 
@@ -464,99 +464,99 @@ dispatch() {
     return
   fi
   case "${1:-menu}" in
-  __module)
-    trap 'log_err "命令失败（第 $LINENO 行）：$BASH_COMMAND"' ERR
-    run_module_inner "$2" "$3"
-    ;;
-  init) deploy_wizard ;;
-  deploy)
-    [[ $# -le 2 ]] || die "用法: okk deploy [配置文件]"
-    deploy_run "${2:-}"
-    ;;
-  check) deploy_check ;;
-  maintain)
-    maintain "${2:-}"
-    ;;
-  menu)
-    [[ $# -le 1 ]] || die "用法: okk menu"
-    main_menu
-    ;;
-  version)
-    [[ $# -le 1 ]] || die "用法: okk version"
-    printf 'okkk-deploy %s\n' '1.2.0'
-    ;;
-  status)
-    [[ $# -le 2 ]] || die "用法: okk status [模块]"
-    show_status "${2:-}"
-    ;;
-  creds)
-    [[ $# -le 2 ]] || die "用法: okk creds [模块]"
-    cred_show "${2:-}"
-    ;;
-  doctor)
-    [[ $# -le 1 ]] || die "用法: okk doctor"
-    doctor
-    ;;
-  ports)
-    [[ $# -le 1 ]] || die "用法: okk ports"
-    show_ports
-    ;;
-  install)
-    [[ $# -eq 2 ]] || die "用法: okk install <模块> [--set KEY=VAL]"
-    run_module "$2" install
-    ;;
-  update)
-    [[ $# -le 2 ]] || die "用法: okk update [模块]"
-    if [[ -n "${2:-}" ]]; then
-      run_module "$2" update
-    else
-      local module
-      for module in nezha kuma vaultwarden memos linkding; do if [[ "$(state_get "$module")" == installed ]]; then run_module "$module" update; fi; done
-    fi
-    ;;
-  uninstall)
-    [[ $# -eq 2 ]] || die "用法: okk uninstall <模块>"
-    run_module "$2" uninstall
-    ;;
-  backup)
-    # shellcheck disable=SC1091
-    source "$ROOT_DIR/modules/tools/backup.sh"
-    case "${2:-}" in
-    run)
-      [[ $# -eq 2 ]] || die "用法: okk backup run"
-      backup_run
+    __module)
+      trap 'log_err "命令失败（第 $LINENO 行）：$BASH_COMMAND"' ERR
+      run_module_inner "$2" "$3"
       ;;
-    restore)
-      [[ $# -eq 3 ]] || die "用法: okk backup restore <备份目录>"
-      backup_restore "$3"
+    init) deploy_wizard ;;
+    deploy)
+      [[ $# -le 2 ]] || die "用法: okk deploy [配置文件]"
+      deploy_run "${2:-}"
       ;;
-    *) die "用法: okk backup run|restore <目录>" ;;
-    esac
-    ;;
-  ssh-hardening)
-    # shellcheck disable=SC1091
-    source "$ROOT_DIR/modules/tools/ssh-hardening.sh"
-    [[ $# -eq 2 && "${2:-}" == rollback ]] || die "用法: okk ssh-hardening rollback"
-    ssh_hardening_rollback
-    ;;
-  notify)
-    [[ -n "${2:-}" ]] || die "用法: okk notify \"消息\""
-    # shellcheck disable=SC1091
-    source "$ROOT_DIR/modules/tools/bark.sh"
-    shift
-    bark_send "$*"
-    ;;
-  vaultwarden)
-    [[ $# -eq 3 && "${2:-}" == signups && ("${3:-}" == on || "${3:-}" == off) ]] || die "用法: okk vaultwarden signups on|off"
-    vaultwarden_signups "$3"
-    ;;
-  site)
-    site_dispatch "${@:2}"
-    ;;
-  *)
-    usage
-    exit 2
-    ;;
+    check) deploy_check ;;
+    maintain)
+      maintain "${2:-}"
+      ;;
+    menu)
+      [[ $# -le 1 ]] || die "用法: okk menu"
+      main_menu
+      ;;
+    version)
+      [[ $# -le 1 ]] || die "用法: okk version"
+      printf 'okkk-deploy %s\n' '1.2.0'
+      ;;
+    status)
+      [[ $# -le 2 ]] || die "用法: okk status [模块]"
+      show_status "${2:-}"
+      ;;
+    creds)
+      [[ $# -le 2 ]] || die "用法: okk creds [模块]"
+      cred_show "${2:-}"
+      ;;
+    doctor)
+      [[ $# -le 1 ]] || die "用法: okk doctor"
+      doctor
+      ;;
+    ports)
+      [[ $# -le 1 ]] || die "用法: okk ports"
+      show_ports
+      ;;
+    install)
+      [[ $# -eq 2 ]] || die "用法: okk install <模块> [--set KEY=VAL]"
+      run_module "$2" install
+      ;;
+    update)
+      [[ $# -le 2 ]] || die "用法: okk update [模块]"
+      if [[ -n "${2:-}" ]]; then
+        run_module "$2" update
+      else
+        local module
+        for module in nezha kuma vaultwarden memos linkding; do if [[ "$(state_get "$module")" == installed ]]; then run_module "$module" update; fi; done
+      fi
+      ;;
+    uninstall)
+      [[ $# -eq 2 ]] || die "用法: okk uninstall <模块>"
+      run_module "$2" uninstall
+      ;;
+    backup)
+      # shellcheck disable=SC1091
+      source "$ROOT_DIR/modules/tools/backup.sh"
+      case "${2:-}" in
+        run)
+          [[ $# -eq 2 ]] || die "用法: okk backup run"
+          backup_run
+          ;;
+        restore)
+          [[ $# -eq 3 ]] || die "用法: okk backup restore <备份目录>"
+          backup_restore "$3"
+          ;;
+        *) die "用法: okk backup run|restore <目录>" ;;
+      esac
+      ;;
+    ssh-hardening)
+      # shellcheck disable=SC1091
+      source "$ROOT_DIR/modules/tools/ssh-hardening.sh"
+      [[ $# -eq 2 && "${2:-}" == rollback ]] || die "用法: okk ssh-hardening rollback"
+      ssh_hardening_rollback
+      ;;
+    notify)
+      [[ -n "${2:-}" ]] || die "用法: okk notify \"消息\""
+      # shellcheck disable=SC1091
+      source "$ROOT_DIR/modules/tools/bark.sh"
+      shift
+      bark_send "$*"
+      ;;
+    vaultwarden)
+      [[ $# -eq 3 && "${2:-}" == signups && ("${3:-}" == on || "${3:-}" == off) ]] || die "用法: okk vaultwarden signups on|off"
+      vaultwarden_signups "$3"
+      ;;
+    site)
+      site_dispatch "${@:2}"
+      ;;
+    *)
+      usage
+      exit 2
+      ;;
   esac
 }
 

@@ -149,17 +149,17 @@ PYENV
     _old_umask="$(umask)"
     umask 077
     case "$APP_ID" in
-    linkding)
-      local ld_user ld_password
-      ld_user="$(pick_user "${LINKDING_ADMIN_USER:-${ADMIN_USER:-}}" admin)" || die "linkding 用户名无效。"
-      ld_password="$(pick_password "${LINKDING_ADMIN_PASSWORD:-${ADMIN_PASSWORD:-}}" 32)" || die "linkding 密码无效。"
-      printf 'LD_SUPERUSER_NAME=%s\nLD_SUPERUSER_PASSWORD=%s\nLD_CSRF_TRUSTED_ORIGINS=https://%s\n' "$ld_user" "$ld_password" "$domain" >"$env_file"
-      cred_save linkding ADMIN_USERNAME "$ld_user" ADMIN_PASSWORD "$ld_password"
-      ;;
-    vaultwarden)
-      printf 'VAULT_DOMAIN=https://%s\nSIGNUPS_ALLOWED=true\n' "$domain" >"$env_file"
-      ;;
-    *) printf 'APP_DOMAIN=%s\n' "$domain" >"$env_file" ;;
+      linkding)
+        local ld_user ld_password
+        ld_user="$(pick_user "${LINKDING_ADMIN_USER:-${ADMIN_USER:-}}" admin)" || die "linkding 用户名无效。"
+        ld_password="$(pick_password "${LINKDING_ADMIN_PASSWORD:-${ADMIN_PASSWORD:-}}" 32)" || die "linkding 密码无效。"
+        printf 'LD_SUPERUSER_NAME=%s\nLD_SUPERUSER_PASSWORD=%s\nLD_CSRF_TRUSTED_ORIGINS=https://%s\n' "$ld_user" "$ld_password" "$domain" >"$env_file"
+        cred_save linkding ADMIN_USERNAME "$ld_user" ADMIN_PASSWORD "$ld_password"
+        ;;
+      vaultwarden)
+        printf 'VAULT_DOMAIN=https://%s\nSIGNUPS_ALLOWED=true\n' "$domain" >"$env_file"
+        ;;
+      *) printf 'APP_DOMAIN=%s\n' "$domain" >"$env_file" ;;
     esac
     chmod 0600 "$env_file"
     umask "$_old_umask"
@@ -181,11 +181,11 @@ PYENV
   state_set "$APP_ID" installed
   log_info "${APP_NAME} 已启动。访问地址：https://${domain}"
   case "$APP_ID" in
-  nezha) app_init_admin nezha "$port" || log_warn "哪吒默认密码 admin/admin 未能自动修改，请立即登录 https://${domain} 修改！" ;;
-  vaultwarden) log_warn "请尽快注册账号并启用 TOTP，随后执行：okk vaultwarden signups off（此前任何人都可注册）。" ;;
-  memos) app_init_admin memos "$port" || log_warn "请立即注册 Memos 首个账号（自动成为管理员）。" ;;
-  kuma) log_warn "请立即访问 https://${domain} 创建 Kuma 管理员（首个访问者即管理员）。" ;;
-  linkding) log_info "linkding 账号见：okk creds linkding" ;;
+    nezha) app_init_admin nezha "$port" || log_warn "哪吒默认密码 admin/admin 未能自动修改，请立即登录 https://${domain} 修改！" ;;
+    vaultwarden) log_warn "请尽快注册账号并启用 TOTP，随后执行：okk vaultwarden signups off（此前任何人都可注册）。" ;;
+    memos) app_init_admin memos "$port" || log_warn "请立即注册 Memos 首个账号（自动成为管理员）。" ;;
+    kuma) log_warn "请立即访问 https://${domain} 创建 Kuma 管理员（首个访问者即管理员）。" ;;
+    linkding) log_info "linkding 账号见：okk creds linkding" ;;
   esac
 }
 

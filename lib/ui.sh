@@ -39,10 +39,10 @@ main_menu() {
     printf '  0) 退出\n'
     choice="$(ask "请选择" "0")"
     case "$choice" in
-    0) return 0 ;;
-    [1-9]) menu_group "$choice" ;;
-    [1-9][1-9]) menu_code "$choice" ;;
-    *) log_warn "无效选项。" ;;
+      0) return 0 ;;
+      [1-9]) menu_group "$choice" ;;
+      [1-9][1-9]) menu_code "$choice" ;;
+      *) log_warn "无效选项。" ;;
     esac
     [[ "${OKKK_YES:-0}" != 1 ]] || return 0
   done
@@ -89,80 +89,80 @@ menu_action() {
   local m name rc=0
   local -a names=()
   case "$1" in
-  11) deploy_wizard ;;
-  12)
-    deploy_init_config
-    "${EDITOR:-nano}" "$CONFIG_FILE"
-    ;;
-  13) okk_sub check ;;
-  14) deploy_run "" ;;
-  15) deploy_report ;;
-  21) run_module swap ;;
-  22) run_module trim ;;
-  23) run_module base ;;
-  24)
-    for m in swap trim base; do run_module "$m" || rc=1; done
-    return "$rc"
-    ;;
-  31) run_module php-mariadb ;;
-  32) run_module caddy ;;
-  33) run_module docker ;;
-  41) menu_add_site wordpress ;;
-  42) menu_add_site typecho ;;
-  43) okk_sub site list ;;
-  44 | 45)
-    mapfile -t names < <(menu_site_names)
-    name="$(menu_pick "${names[@]}")" || return 0
-    if [[ "$1" == 44 ]]; then okk_sub site remove "$name"; else okk_sub site enable "$name"; fi
-    ;;
-  51) run_module xui ;;
-  52) run_module hysteria2 ;;
-  53) run_module warp ;;
-  54)
-    cred_show xui-reality
-    cred_show hysteria2
-    cred_show xui
-    deploy_hy2_link
-    ;;
-  61) run_module nezha ;;
-  62) run_module kuma ;;
-  63) run_module vaultwarden ;;
-  64) run_module memos ;;
-  65) run_module linkding ;;
-  66)
-    for m in nezha kuma vaultwarden memos linkding; do run_module "$m" || rc=1; done
-    return "$rc"
-    ;;
-  67) okk_sub vaultwarden signups off ;;
-  68) okk_sub vaultwarden signups on ;;
-  71) run_module backup ;;
-  72) okk_sub backup run ;;
-  73)
-    name="$(ask "备份目录" "")"
-    [[ -z "$name" ]] || okk_sub backup restore "$name"
-    ;;
-  74) run_module ssh-hardening ;;
-  75) okk_sub ssh-hardening rollback ;;
-  76) run_module bark ;;
-  81) maintain detect ;;
-  82) maintain backup ;;
-  83) maintain clean ;;
-  84) maintain failed ;;
-  85) maintain docker ;;
-  86) maintain disk ;;
-  87) maintain logs ;;
-  88) maintain restore ;;
-  89) maintain restart ;;
-  91) okk_sub status ;;
-  92) okk_sub doctor ;;
-  93) cred_show "" ;;
-  94) show_ports ;;
-  95) okk_sub update ;;
-  96 | 97)
-    name="$(menu_pick "${MENU_MODULES[@]}")" || return 0
-    if [[ "$1" == 96 ]]; then run_module "$name" update; else run_module "$name" uninstall; fi
-    ;;
-  *) log_warn "无效编号：$1" ;;
+    11) deploy_wizard ;;
+    12)
+      deploy_init_config
+      "${EDITOR:-nano}" "$CONFIG_FILE"
+      ;;
+    13) okk_sub check ;;
+    14) deploy_run "" ;;
+    15) deploy_report ;;
+    21) run_module swap ;;
+    22) run_module trim ;;
+    23) run_module base ;;
+    24)
+      for m in swap trim base; do run_module "$m" || rc=1; done
+      return "$rc"
+      ;;
+    31) run_module php-mariadb ;;
+    32) run_module caddy ;;
+    33) run_module docker ;;
+    41) menu_add_site wordpress ;;
+    42) menu_add_site typecho ;;
+    43) okk_sub site list ;;
+    44 | 45)
+      mapfile -t names < <(menu_site_names)
+      name="$(menu_pick "${names[@]}")" || return 0
+      if [[ "$1" == 44 ]]; then okk_sub site remove "$name"; else okk_sub site enable "$name"; fi
+      ;;
+    51) run_module xui ;;
+    52) run_module hysteria2 ;;
+    53) run_module warp ;;
+    54)
+      cred_show xui-reality
+      cred_show hysteria2
+      cred_show xui
+      deploy_hy2_link
+      ;;
+    61) run_module nezha ;;
+    62) run_module kuma ;;
+    63) run_module vaultwarden ;;
+    64) run_module memos ;;
+    65) run_module linkding ;;
+    66)
+      for m in nezha kuma vaultwarden memos linkding; do run_module "$m" || rc=1; done
+      return "$rc"
+      ;;
+    67) okk_sub vaultwarden signups off ;;
+    68) okk_sub vaultwarden signups on ;;
+    71) run_module backup ;;
+    72) okk_sub backup run ;;
+    73)
+      name="$(ask "备份目录" "")"
+      [[ -z "$name" ]] || okk_sub backup restore "$name"
+      ;;
+    74) run_module ssh-hardening ;;
+    75) okk_sub ssh-hardening rollback ;;
+    76) run_module bark ;;
+    81) maintain detect ;;
+    82) maintain backup ;;
+    83) maintain clean ;;
+    84) maintain failed ;;
+    85) maintain docker ;;
+    86) maintain disk ;;
+    87) maintain logs ;;
+    88) maintain restore ;;
+    89) maintain restart ;;
+    91) okk_sub status ;;
+    92) okk_sub doctor ;;
+    93) cred_show "" ;;
+    94) show_ports ;;
+    95) okk_sub update ;;
+    96 | 97)
+      name="$(menu_pick "${MENU_MODULES[@]}")" || return 0
+      if [[ "$1" == 96 ]]; then run_module "$name" update; else run_module "$name" uninstall; fi
+      ;;
+    *) log_warn "无效编号：$1" ;;
   esac
 }
 
@@ -178,15 +178,15 @@ maintain() {
     return 0
   fi
   case "$action" in
-  detect | backup | clean | restore) bash "$ROOT_DIR/modules/tools/vps.sh" "$action" ;;
-  failed) systemctl --failed --no-pager ;;
-  docker) docker ps ;;
-  disk) df -h / ;;
-  logs | restart)
-    unit="$(ask "服务名（如 caddy、hysteria-server、x-ui）" "")"
-    [[ "$unit" =~ ^[A-Za-z0-9_.@-]+$ ]] || return 1
-    if [[ "$action" == logs ]]; then journalctl -u "$unit" -n 50 --no-pager; else systemctl restart "$unit" && systemctl is-active "$unit"; fi
-    ;;
-  *) die "用法: okk maintain detect|backup|clean|restore|failed|docker|disk|logs|restart" ;;
+    detect | backup | clean | restore) bash "$ROOT_DIR/modules/tools/vps.sh" "$action" ;;
+    failed) systemctl --failed --no-pager ;;
+    docker) docker ps ;;
+    disk) df -h / ;;
+    logs | restart)
+      unit="$(ask "服务名（如 caddy、hysteria-server、x-ui）" "")"
+      [[ "$unit" =~ ^[A-Za-z0-9_.@-]+$ ]] || return 1
+      if [[ "$action" == logs ]]; then journalctl -u "$unit" -n 50 --no-pager; else systemctl restart "$unit" && systemctl is-active "$unit"; fi
+      ;;
+    *) die "用法: okk maintain detect|backup|clean|restore|failed|docker|disk|logs|restart" ;;
   esac
 }

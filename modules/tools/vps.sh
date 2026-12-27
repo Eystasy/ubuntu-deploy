@@ -414,27 +414,27 @@ PY
 )
 
 case "${1:-}" in
-detect)
-  do_detect
-  exit
-  ;;
-backup)
-  do_backup
-  exit
-  ;;
-clean)
-  do_clean
-  exit
-  ;;
-restore)
-  do_restore
-  exit
-  ;;
-'') ;;
-*)
-  echo "用法: bash $0 [detect|backup|clean|restore]"
-  exit 2
-  ;;
+  detect)
+    do_detect
+    exit
+    ;;
+  backup)
+    do_backup
+    exit
+    ;;
+  clean)
+    do_clean
+    exit
+    ;;
+  restore)
+    do_restore
+    exit
+    ;;
+  '') ;;
+  *)
+    echo "用法: bash $0 [detect|backup|clean|restore]"
+    exit 2
+    ;;
 esac
 
 while true; do
@@ -447,11 +447,11 @@ while true; do
   echo "  0) 退出"
   read -r -p "请选择：" c || break
   case "$c" in
-  1) do_detect ;;
-  2) do_backup ;;
-  3) do_clean ;;
-  8) do_restore ;;
-  0) break ;;
-  *) echo "没有这个选项" ;;
+    1) do_detect ;;
+    2) do_backup ;;
+    3) do_clean ;;
+    8) do_restore ;;
+    0) break ;;
+    *) echo "没有这个选项" ;;
   esac
 done

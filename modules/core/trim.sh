@@ -15,8 +15,8 @@ TRIM_STATE_FILE="${STATE_DIR:-/var/lib/okkk-deploy/state}/trim.list"
 
 _trim_protected() {
   case "$1" in
-  unattended-upgrades.service | qemu-guest-agent.service | ssh.service | sshd.service | polkit.service | cron.service | systemd-*.service) return 0 ;;
-  *) return 1 ;;
+    unattended-upgrades.service | qemu-guest-agent.service | ssh.service | sshd.service | polkit.service | cron.service | systemd-*.service) return 0 ;;
+    *) return 1 ;;
   esac
 }
 _trim_unit_exists() { systemctl cat "$1" >/dev/null 2>&1; }
