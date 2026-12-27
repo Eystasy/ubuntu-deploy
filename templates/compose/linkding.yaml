@@ -2,7 +2,7 @@
 name: okkk-linkding
 services:
   linkding:
-    image: sissbruecken/linkding:latest
+    image: sissbruecker/linkding:latest
     container_name: okkk-linkding
     restart: unless-stopped
     mem_limit: 256m

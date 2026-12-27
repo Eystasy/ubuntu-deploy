@@ -95,7 +95,7 @@ mod_install() {
     log_warn "检测到现有 3x-ui；不会重新执行安装器或覆盖现有入站配置。将确保面板访问设置与 okkk 登记一致。"
   else
     script_tmp="$(mktemp /tmp/okkk-xui-install.XXXXXX.sh)"
-    if ! curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 "$XUI_INSTALL_URL" -o "$script_tmp"; then
+    if ! curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --proto '=https' --proto-redir '=https' --tlsv1.2 "$XUI_INSTALL_URL" -o "$script_tmp"; then
       rm -f "$script_tmp"
       die "下载 3x-ui 官方安装脚本失败。"
     fi

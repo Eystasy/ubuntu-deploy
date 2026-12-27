@@ -33,7 +33,7 @@ okk install linkding
 - Vaultwarden：打开 `https://vault.example.com`，先注册自己的账户并启用 TOTP，然后执行 `okk vaultwarden signups off`。确认注册入口关闭。
 - Memos：打开 `https://memo.example.com`，第一个账号成为管理员；在系统/成员设置中关闭公开注册。
 - Uptime Kuma：打开 `https://kuma.example.com`，创建管理员账号，添加 HTTP(s) 监控并启用证书到期通知。Kuma 与被监控网站同机，整机宕机时它也无法告警，另配外部监控。
-- linkding：打开 `https://link.example.com`，用户名默认为 `admin`；运行 `okk creds linkding` 查看随机初始密码。使用普通 `sissbruecken/linkding` 镜像，不使用耗内存的 `-plus`。
+- linkding：打开 `https://link.example.com`，用户名默认为 `admin`；运行 `okk creds linkding` 查看随机初始密码。使用普通 `sissbruecker/linkding` 镜像，不使用耗内存的 `-plus`。
 
 ## 4. 验收
 

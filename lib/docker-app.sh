@@ -207,7 +207,7 @@ def call(path, body=None, headers=None):
 for attempt in range(30):
     try:
         if app == 'memos':
-            profile, _ = call('/api/v1/instance/profile')
+            profile, _ = call('/api/instance/profile')
         else:
             data, headers = call('/api/v1/login', {'username': 'admin', 'password': 'admin'})
         break
@@ -218,7 +218,7 @@ for attempt in range(30):
 if app == 'memos':
     if not profile.get('needsSetup'):
         print('unchanged'); sys.exit()
-    call('/api/v1/users', {'username': user, 'password': password})
+    call('/api/users', {'username': user, 'password': password})
 else:
     if not data.get('success'):
         print('unchanged'); sys.exit()

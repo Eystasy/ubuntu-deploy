@@ -172,7 +172,7 @@ mod_install() {
   [[ "$EUID" -eq 0 ]] || die "Hysteria2 安装必须以 root 执行。"
   if ! mod_installed; then
     config_tmp="$(mktemp /tmp/okkk-hy2-install.XXXXXX.sh)"
-    curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 "$HY2_INSTALL_URL" -o "$config_tmp"
+    curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --proto '=https' --proto-redir '=https' --tlsv1.2 "$HY2_INSTALL_URL" -o "$config_tmp"
     bash -n "$config_tmp" || {
       rm -f "$config_tmp"
       die "Hysteria2 官方安装脚本语法检查失败。"
@@ -244,7 +244,10 @@ masquerade:
 YAML
   # 重跑时保留手动添加的分流等配置段；没有自定义分流且启用了 WARP 时自动生成。
   local extra=""
-  [[ -z "$old_config" ]] || extra="$(hy2_extra_sections "$old_config")"
+  # 只从 okkk 自己写的配置里保留自定义段；安装器示例里的 acme 段会与 tls 冲突。
+  if [[ -n "$old_config" ]] && grep -q '^# managed by okkk-deploy$' "$old_config"; then
+    extra="$(hy2_extra_sections "$old_config")"
+  fi
   if [[ "$(state_get warp)" == installed ]] && ! grep -Eq '^(outbounds|acl):' <<<"$extra"; then
     extra+="${extra:+$'\n'}$(hy2_warp_sections)"
   fi
@@ -265,6 +268,7 @@ YAML
   systemctl restart hysteria-server
   sleep 2
   if ! systemctl is-active --quiet hysteria-server && ((had_config == 1)); then
+    journalctl -u hysteria-server -n 20 --no-pager >&2 || true
     cp -a "$old_config" "$HY2_CONFIG"
     systemctl restart hysteria-server || true
     die "新配置无法启动，已恢复原配置。"
