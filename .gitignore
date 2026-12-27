@@ -1,0 +1,27 @@
+# Runtime configuration and secrets
+/config.env
+/config.env.*
+**/config.env
+.env
+.env.*
+*.env
+*.state
+*.log
+/root/okkk-credentials.txt
+okkk-credentials.txt
+*.pem
+*.key
+id_rsa
+id_ed25519
+id_ed25519.pub
+
+# Runtime data and generated artifacts
+/backups/
+/trash/
+*.sql
+*.sql.gz
+*.tar.gz
+*.zip
+*.sha256
+.DS_Store
+!/config.env.example

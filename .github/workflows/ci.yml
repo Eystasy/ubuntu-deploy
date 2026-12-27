@@ -1,0 +1,76 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck bats shfmt
+      - name: Whitespace and patch checks
+        run: git diff --check
+      - name: Bash syntax
+        run: |
+          find . -type f \( -name '*.sh' -o -name 'okk' \) -print0 |
+            xargs -0 -r -n1 bash -n
+      - name: ShellCheck
+        run: shellcheck -x install.sh okk lib/*.sh modules/*/*.sh scripts/*.sh
+      - name: shfmt
+        run: shfmt -i 2 -ci -d install.sh okk lib modules scripts
+      - name: Compose templates bind ports to 127.0.0.1 only
+        run: |
+          status=0
+          shopt -s nullglob
+          for f in templates/compose/*.yml templates/compose/*.yaml templates/compose/*.tpl; do
+            if awk '/^[[:space:]]*ports:/{p=1;next} p&&/^[[:space:]]*-/{ if ($0 !~ /127\.0\.0\.1:/) bad=1; next} p&&!/^[[:space:]]*-/{p=0} END{exit bad}' "$f"; then :; else
+              echo "::error file=$f::ports must bind to 127.0.0.1"; status=1
+            fi
+          done
+          exit "$status"
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Bats
+        run: bats tests
+      - name: Release metadata
+        run: |
+          test -s LICENSE
+          test -s CHANGELOG.md
+          test -s docs/M6-acceptance.md
+          test "$(bash okk version)" = "okkk-deploy 1.2.0"
+      - name: Installer dry-run
+        run: sudo bash install.sh --dry-run
+      - name: Module dry-runs
+        run: |
+          for module in swap trim base caddy php-mariadb docker; do
+            bash okk --dry-run --yes install "$module"
+          done
+          for module in nezha kuma vaultwarden memos linkding backup ssh-hardening bark; do
+            BASE_DOMAIN=ci.example.com bash okk --dry-run --yes install "$module"
+          done
+          HY2_DOMAIN=hs.example.com bash okk --dry-run --yes install hysteria2
+          XUI_DOMAIN=ui.example.com bash okk --dry-run --yes install xui
+          bash okk --dry-run --yes site add --type wordpress --name ci-blog --domain ci.example.com --skip-dns-check
+          bash okk --dry-run --yes site add --type typecho --name ci-typecho --domain typecho.example.com --skip-dns-check
+          bash okk --dry-run --yes site add --type wordpress --name ci-www --domain www.example.com --skip-dns-check --redirect-root
+
+  upstream-smoke:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check official installer endpoints (download only; never execute)
+        run: |
+          curl -fsSL --max-time 30 https://get.hy2.sh/ -o /dev/null
+          curl -fsSL --max-time 30 https://raw.githubusercontent.com/MHSanaei/3x-ui/master/install.sh -o /dev/null
+          curl -fsSL --max-time 30 https://download.docker.com/linux/ubuntu/gpg -o /dev/null

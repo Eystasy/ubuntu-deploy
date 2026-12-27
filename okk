@@ -1,0 +1,589 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+SOURCE_PATH="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE_PATH" ]]; do
+  SOURCE_DIR="$(cd -P -- "$(dirname -- "$SOURCE_PATH")" && pwd)"
+  LINK_TARGET="$(readlink -- "$SOURCE_PATH")"
+  if [[ "$LINK_TARGET" == /* ]]; then SOURCE_PATH="$LINK_TARGET"; else SOURCE_PATH="$SOURCE_DIR/$LINK_TARGET"; fi
+done
+ROOT_DIR="$(cd -P -- "$(dirname -- "$SOURCE_PATH")" && pwd)"
+LIB_DIR="$ROOT_DIR/lib"
+CONFIG_FILE="${OKKK_CONFIG_FILE:-/etc/okkk-deploy/config.env}"
+STATE_DIR="${OKKK_STATE_DIR:-/var/lib/okkk-deploy/state}"
+LOG_DIR="${OKKK_LOG_DIR:-/var/log/okkk-deploy}"
+CRED_FILE="${OKKK_CRED_FILE:-/root/okkk-credentials.txt}"
+
+# shellcheck source=lib/common.sh
+source "$LIB_DIR/common.sh"
+# shellcheck source=lib/ui.sh
+source "$LIB_DIR/ui.sh"
+# shellcheck source=lib/secrets.sh
+source "$LIB_DIR/secrets.sh"
+# shellcheck source=lib/checks.sh
+source "$LIB_DIR/checks.sh"
+# shellcheck source=lib/state.sh
+source "$LIB_DIR/state.sh"
+# shellcheck source=lib/firewall.sh
+source "$LIB_DIR/firewall.sh"
+# shellcheck source=lib/caddy.sh
+source "$LIB_DIR/caddy.sh"
+# shellcheck source=lib/db.sh
+source "$LIB_DIR/db.sh"
+# shellcheck source=lib/registry.sh
+source "$LIB_DIR/registry.sh"
+# shellcheck source=lib/deploy.sh
+source "$LIB_DIR/deploy.sh"
+
+usage() {
+  cat <<'EOF'
+okk - okkk-deploy 管理命令（v1.2.0）
+用法:
+  okk                         进入菜单
+  okk version                 显示版本
+  okk menu                    进入菜单
+  okk <编号>                  按菜单编号执行，如 okk 14 或 okk 1 4 一键部署
+  okk init                    配置向导（域名、账号密码、组件）
+  okk check                   部署前检查（配置、DNS）
+  okk deploy [配置文件]       一键部署，可重复运行
+  okk maintain detect|backup|clean|restore  系统维护
+  okk install <模块> [--set KEY=VAL]  安装 swap|trim|base|caddy|php-mariadb|docker|xui|hysteria2|warp|nezha|kuma|vaultwarden|memos|linkding|backup|ssh-hardening|bark
+  okk status [模块]           查看模块状态
+  okk creds [模块]            查看凭据（仅 root）
+  okk update [模块]           更新单个模块或全部已安装模块
+  okk uninstall <模块>        卸载模块（默认保留数据）
+  okk site add --type wordpress|typecho --name blog --domain blog.example.com [--title 标题 --email 管理员邮箱 --language zh_CN] [--manual] [--skip-dns-check] [--redirect-root]
+  okk site enable <名称>      重新上线已下线的站点
+  okk site list               列出站点实例
+  okk site remove <名称> [--purge]  默认仅下线；--purge 备份后永久删除
+  okk doctor                  基础环境检查
+  okk ports                   列出当前模块所需的云防火墙端口
+  okk vaultwarden signups on|off  开启/关闭 Vaultwarden 公开注册
+  okk backup run               立即执行备份
+  okk backup restore <目录>    从本地备份目录恢复
+  okk ssh-hardening rollback   回滚 SSH 加固
+  okk notify "消息"           发送 Bark 通知
+  okk --dry-run               显示菜单及操作计划
+全局参数: --dry-run, --yes, --verbose
+EOF
+}
+
+OKKK_DRY_RUN=0
+OKKK_YES=0
+OKKK_VERBOSE=0
+POSITIONAL=()
+OKKK_SETTINGS=()
+while (($#)); do
+  # notify 的消息原文保留，不再解析其中的 -- 开头词。
+  if [[ "${POSITIONAL[0]:-}" == notify && ${#POSITIONAL[@]} -ge 1 ]]; then
+    POSITIONAL+=("$1")
+    shift
+    continue
+  fi
+  case "$1" in
+  --dry-run)
+    OKKK_DRY_RUN=1
+    shift
+    ;;
+  --yes)
+    OKKK_YES=1
+    shift
+    ;;
+  --verbose)
+    OKKK_VERBOSE=1
+    shift
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --set)
+    [[ $# -ge 2 && "$2" == *=* ]] || {
+      echo "--set 需要 KEY=VAL 参数" >&2
+      exit 2
+    }
+    OKKK_SETTINGS+=("$2")
+    shift 2
+    ;;
+  --type | --name | --domain | --title | --email | --language)
+    [[ $# -ge 2 ]] || {
+      echo "$1 缺少参数" >&2
+      exit 2
+    }
+    POSITIONAL+=("$1" "$2")
+    shift 2
+    ;;
+  --manual | --skip-dns-check | --purge | --redirect-root)
+    POSITIONAL+=("$1")
+    shift
+    ;;
+  --*)
+    echo "未知参数: $1" >&2
+    usage >&2
+    exit 2
+    ;;
+  *)
+    POSITIONAL+=("$1")
+    shift
+    ;;
+  esac
+done
+set -- "${POSITIONAL[@]}"
+
+init_runtime() {
+  if [[ "${EUID}" -ne 0 && "$CONFIG_FILE" == /etc/* ]]; then
+    log_warn "当前不是 root；只可查看帮助和 dry-run。"
+  fi
+  if [[ "$OKKK_VERBOSE" -eq 1 ]]; then log_info "verbose 模式已启用。"; fi
+  # 按字面读取配置；已有环境变量（如 XUI_DOMAIN=... okk install xui）优先。
+  [[ ! -r "$CONFIG_FILE" ]] || load_env_file "$CONFIG_FILE"
+  # --set KEY=VAL 优先级最高（开发文档的非交互参数）。
+  local _setting
+  for _setting in "${OKKK_SETTINGS[@]}"; do
+    local _key="${_setting%%=*}" _value="${_setting#*=}"
+    [[ "$_key" =~ ^[A-Z][A-Z0-9_]*$ ]] || die "--set 键名不合法: $_key"
+    printf -v "$_key" '%s' "$_value"
+    # shellcheck disable=SC2163
+    export "$_key"
+  done
+  REGISTRY_DIR="${SITES_DIR:-/etc/okkk-deploy/sites.d}"
+  if [[ "${EUID}" -eq 0 && "$OKKK_DRY_RUN" -eq 0 ]]; then
+    mkdir -p "$STATE_DIR" "$LOG_DIR"
+    chmod 0700 "$STATE_DIR"
+  fi
+}
+
+show_ports() {
+  # shellcheck source=/dev/null
+  source "$ROOT_DIR/modules/core/base.sh"
+  local ssh_port
+  printf '云厂商防火墙建议放行：\n'
+  for ssh_port in $(_base_ssh_ports); do
+    printf '  %s/tcp  SSH 管理\n' "$ssh_port"
+  done
+  if [[ "$(state_get caddy)" == installed ]]; then
+    printf '  80/tcp    Caddy HTTP / ACME\n  443/tcp   Caddy HTTPS\n  443/udp   Caddy HTTP/3\n'
+  fi
+  if [[ "$(state_get xui)" == installed ]]; then
+    local xui_reality_port="${XUI_REALITY_PORT:-}"
+    if [[ -z "$xui_reality_port" && -r "$STATE_DIR/xui.env" ]]; then
+      # shellcheck source=/dev/null
+      source "$STATE_DIR/xui.env"
+      xui_reality_port="${XUI_SAVED_REALITY_PORT:-4443}"
+    fi
+    printf '  %s/tcp  Xray Reality（在 3x-ui 面板内创建入站后使用）\n' "${xui_reality_port:-4443}"
+  fi
+  if [[ "$(state_get nezha)" == installed || "$(state_get kuma)" == installed || "$(state_get vaultwarden)" == installed || "$(state_get memos)" == installed || "$(state_get linkding)" == installed ]]; then
+    printf '  Docker 应用端口仅绑定 127.0.0.1；公网只需 Caddy 的 80/tcp、443/tcp（及可选 443/udp）。\n'
+  fi
+  if [[ "$(state_get hysteria2)" == installed ]]; then
+    local hy2_port="${HY2_PORT:-}" hy2_start="${HY2_HOP_START:-}" hy2_end="${HY2_HOP_END:-}"
+    if [[ -r "$STATE_DIR/hysteria2.env" ]]; then
+      # shellcheck source=/dev/null
+      source "$STATE_DIR/hysteria2.env"
+      hy2_port="${hy2_port:-${HY2_SAVED_PORT:-8443}}"
+      hy2_start="${hy2_start:-${HY2_SAVED_HOP_START:-20000}}"
+      hy2_end="${hy2_end:-${HY2_SAVED_HOP_END:-40000}}"
+    fi
+    printf '  %s/udp  Hysteria2\n  %s–%s/udp  Hysteria2 端口跳跃\n' "${hy2_port:-8443}" "${hy2_start:-20000}" "${hy2_end:-40000}"
+  fi
+}
+
+doctor() {
+  local DOCTOR_ISSUES=""
+  check_bash_version
+  check_systemd || {
+    DOCTOR_ISSUES+=" systemd"
+    true
+  }
+  check_root || {
+    DOCTOR_ISSUES+=" root"
+    true
+  }
+  check_disk_space || {
+    DOCTOR_ISSUES+=" disk"
+    true
+  }
+  if command -v free >/dev/null 2>&1; then free -h; fi
+  if command -v df >/dev/null 2>&1; then df -h /; fi
+  if command -v ss >/dev/null 2>&1; then ss -tulpn || true; fi
+  if command -v swapon >/dev/null 2>&1; then swapon --show; fi
+  if command -v ufw >/dev/null 2>&1; then ufw status verbose || true; fi
+  if command -v caddy >/dev/null 2>&1; then
+    caddy version
+    caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile || {
+      DOCTOR_ISSUES+=" caddy-config"
+      true
+    }
+    systemctl is-active caddy || {
+      DOCTOR_ISSUES+=" caddy"
+      true
+    }
+  fi
+  if command -v mariadb >/dev/null 2>&1; then systemctl is-active mariadb || {
+    DOCTOR_ISSUES+=" mariadb"
+    true
+  }; fi
+  if command -v docker >/dev/null 2>&1; then
+    docker version --format 'Docker {{.Server.Version}}' 2>/dev/null || {
+      DOCTOR_ISSUES+=" docker"
+      true
+    }
+    docker compose version 2>/dev/null || true
+  fi
+  if command -v hysteria >/dev/null 2>&1; then
+    hysteria version 2>/dev/null || true
+    systemctl is-active hysteria-server 2>/dev/null || {
+      DOCTOR_ISSUES+=" hysteria2"
+      true
+    }
+  fi
+  if [[ -x /usr/local/x-ui/x-ui ]]; then systemctl is-active x-ui 2>/dev/null || {
+    DOCTOR_ISSUES+=" xui"
+    true
+  }; fi
+  if command -v php >/dev/null 2>&1; then php -v 2>/dev/null | head -n1 || true; fi
+  if [[ "${EUID}" -eq 0 && -d "$REGISTRY_DIR" ]]; then registry_site_list; fi
+  for app in nezha kuma vaultwarden memos linkding; do
+    if [[ "$(state_get "$app")" == installed ]]; then run_module "$app" status || {
+      DOCTOR_ISSUES+=" $app"
+      true
+    }; fi
+  done
+  if [[ "$(state_get backup)" == installed ]]; then
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/tools/backup.sh"
+    mod_status || true
+  fi
+  if [[ "$(state_get ssh-hardening)" == installed ]]; then
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/tools/ssh-hardening.sh"
+    mod_status || true
+  fi
+  if [[ "$(state_get bark)" == installed ]]; then
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/tools/bark.sh"
+    mod_status || true
+  fi
+  if [[ -n "$DOCTOR_ISSUES" ]]; then
+    log_warn "检测到异常服务：$DOCTOR_ISSUES"
+    if [[ -n "${BARK_KEY:-}" ]]; then
+      # shellcheck disable=SC1091
+      source "$ROOT_DIR/modules/tools/bark.sh"
+      bark_send "okkk doctor 异常服务：$DOCTOR_ISSUES" || log_warn "Bark 通知发送失败。"
+    fi
+  else log_info "doctor 未发现已检查系统服务异常。"; fi
+  log_info "健康检查完成；真实 Ubuntu 24.04 VPS 的证书、服务、备份恢复与 SSH 回滚仍需实机验收。"
+}
+
+run_module_inner() {
+  local module="$1" action="${2:-install}" file
+  case "$module" in swap | trim | base | caddy) file="$ROOT_DIR/modules/core/$module.sh" ;;
+  php-mariadb) file="$ROOT_DIR/modules/runtime/php-mariadb.sh" ;;
+  docker) file="$ROOT_DIR/modules/runtime/docker.sh" ;;
+  xui) file="$ROOT_DIR/modules/apps/xui.sh" ;;
+  hysteria2) file="$ROOT_DIR/modules/apps/hysteria2.sh" ;;
+  nezha | kuma | vaultwarden | memos | linkding) file="$ROOT_DIR/modules/apps/$module.sh" ;;
+  warp) file="$ROOT_DIR/modules/apps/warp.sh" ;;
+  backup | ssh-hardening | bark) file="$ROOT_DIR/modules/tools/$module.sh" ;;
+  *) die "未实现模块：$module" ;;
+  esac
+  if [[ "$action" == install || "$action" == uninstall ]]; then
+    if [[ "$EUID" -ne 0 && "$OKKK_DRY_RUN" -ne 1 ]]; then die "系统变更必须以 root 执行。"; fi
+    if [[ "$OKKK_DRY_RUN" -ne 1 ]]; then check_systemd || die "需要 systemd 环境。"; fi
+  fi
+  # shellcheck source=/dev/null
+  source "$file"
+  case "$action" in
+  install) mod_install ;;
+  status) mod_status ;;
+  update)
+    if declare -F mod_update >/dev/null 2>&1; then
+      mod_update
+    elif [[ "$module" =~ ^(nezha|kuma|vaultwarden|memos|linkding)$ ]]; then
+      local app_dir="${APP_ROOT:-/opt/okkk/apps}/$module"
+      if [[ "$OKKK_DRY_RUN" != 1 && ! -f "$app_dir/compose.yaml" ]]; then die "$module 尚未安装。"; fi
+      run docker compose --project-directory "$app_dir" -f "$app_dir/compose.yaml" pull
+      run docker compose --project-directory "$app_dir" -f "$app_dir/compose.yaml" up -d
+    elif [[ "$module" == docker ]]; then
+      log_info "Docker Engine 由系统包管理器维护；请运行 apt update && apt upgrade。"
+    else die "模块 $module 暂未提供自动更新策略；请按上游升级流程操作。"; fi
+    ;;
+  uninstall) mod_uninstall ;;
+  *) die "未知模块操作：$action" ;;
+  esac
+}
+
+# 模块在隔离子 shell 中执行：失败（包括 die）只返回退出码并标记 failed，
+# 菜单和调用方不会被一起带走；内部 set -e 语义保持不变。
+# 用独立进程运行子命令：Bash 在 || / if 里会让子 shell 的 set -e 失效，只有新进程能保证出错即停。
+okk_sub() {
+  local -a flags=()
+  local s
+  [[ "$OKKK_DRY_RUN" != 1 ]] || flags+=(--dry-run)
+  [[ "$OKKK_YES" != 1 ]] || flags+=(--yes)
+  [[ "$OKKK_VERBOSE" != 1 ]] || flags+=(--verbose)
+  for s in "${OKKK_SETTINGS[@]}"; do flags+=(--set "$s"); done
+  bash "$ROOT_DIR/okk" "${flags[@]}" "$@"
+}
+
+run_module() {
+  local module="$1" action="${2:-install}" rc=0
+  okk_sub __module "$module" "$action" || rc=$?
+  if ((rc != 0)) && [[ "$action" == install || "$action" == uninstall ]]; then
+    state_set "$module" failed || true
+  fi
+  return "$rc"
+}
+
+show_status() {
+  local module="${1:-}" f
+  if [[ -n "$module" ]]; then
+    case "$module" in
+    wordpress | typecho)
+      [[ "${EUID}" -eq 0 ]] || die "站点状态需要 root 权限。"
+      registry_site_list | awk -v t="$module" 'NR==1 || $2==t'
+      ;;
+    swap | trim | base | caddy | php-mariadb | docker | xui | hysteria2 | warp | nezha | kuma | vaultwarden | memos | linkding | backup | ssh-hardening | bark) run_module "$module" status ;;
+    *) state_get "$module" ;;
+    esac
+  else
+    printf '%-20s %s\n' "模块" "状态"
+    printf '%-20s %s\n' "--------------------" "----------"
+    for f in "$STATE_DIR"/*.state; do
+      [[ -e "$f" ]] || continue
+      printf '%-20s %s\n' "$(basename "$f" .state)" "$(cat "$f")"
+    done
+    for module in swap trim base caddy php-mariadb docker xui hysteria2 warp nezha kuma vaultwarden memos linkding backup ssh-hardening bark; do
+      [[ -f "$STATE_DIR/$module.state" ]] || printf '%-20s %s\n' "$module" "not-installed"
+    done
+  fi
+}
+
+site_dispatch() {
+  local action="${1:-}" name="" domain="" title="" email="" language="zh_CN" type="wordpress" manual=0 skip_dns=0 purge=0 redirect=0
+  shift || true
+  case "$action" in
+  list)
+    [[ $# -eq 0 ]] || die "用法: okk site list"
+    [[ "${EUID}" -eq 0 ]] || die "站点列表需要 root 权限。"
+    registry_site_list
+    return 0
+    ;;
+  add)
+    while (($#)); do
+      case "$1" in
+      --type)
+        [[ $# -ge 2 ]] || die "缺少类型参数。"
+        type="${2:-}"
+        shift 2
+        ;;
+      --name)
+        [[ $# -ge 2 ]] || die "缺少实例名参数。"
+        name="${2:-}"
+        shift 2
+        ;;
+      --domain)
+        [[ $# -ge 2 ]] || die "缺少域名参数。"
+        domain="${2:-}"
+        shift 2
+        ;;
+      --title)
+        [[ $# -ge 2 ]] || die "缺少站点标题参数。"
+        title="${2:-}"
+        shift 2
+        ;;
+      --email)
+        [[ $# -ge 2 ]] || die "缺少管理员邮箱参数。"
+        email="${2:-}"
+        shift 2
+        ;;
+      --language)
+        [[ $# -ge 2 ]] || die "缺少语言参数。"
+        language="${2:-}"
+        shift 2
+        ;;
+      --manual)
+        manual=1
+        shift
+        ;;
+      --skip-dns-check)
+        skip_dns=1
+        shift
+        ;;
+      --redirect-root)
+        redirect=1
+        shift
+        ;;
+      *) die "未知 site add 参数：$1" ;;
+      esac
+    done
+    [[ "$type" == wordpress || "$type" == typecho ]] || die "站点类型仅支持 wordpress 或 typecho。"
+    [[ -n "$name" && -n "$domain" ]] || die "用法: okk site add --type wordpress|typecho --name blog --domain blog.example.com [--title 标题 --email admin@example.com]"
+    title="${title:-$name}"
+    email="${email:-${SITE_ADMIN_EMAIL:-admin@$domain}}"
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/sites/wordpress.sh"
+    if [[ "$type" == wordpress ]]; then
+      # shellcheck disable=SC2031
+      site_add "$name" "$domain" "$title" "$email" "$language" "$manual" "$skip_dns" "$redirect"
+    else
+      # shellcheck disable=SC1091
+      source "$ROOT_DIR/modules/sites/typecho.sh"
+      # shellcheck disable=SC2031
+      site_add_typecho "$name" "$domain" "$title" "$email" "$language" "$skip_dns" "$redirect" "$manual"
+    fi
+    ;;
+  enable)
+    name="${1:-}"
+    [[ -n "$name" && $# -eq 1 ]] || die "用法: okk site enable <名称>"
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/sites/wordpress.sh"
+    site_enable "$name"
+    ;;
+  remove)
+    name="${1:-}"
+    [[ -n "$name" ]] || die "用法: okk site remove <名称> [--purge]"
+    shift
+    while (($#)); do
+      case "$1" in --purge) purge=1 ;; *) die "未知 site remove 参数：$1" ;; esac
+      shift
+    done
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/sites/wordpress.sh"
+    site_remove "$name" "$purge"
+    ;;
+  *) die "用法: okk site add|list|enable|remove ..." ;;
+  esac
+}
+
+dispatch() {
+  # okk 14 / okk 8 8 / okk 88：直接按菜单编号执行。
+  if [[ "${1:-}" =~ ^[0-9]{1,2}$ ]]; then
+    menu_code "$(printf '%s' "$@")"
+    return
+  fi
+  case "${1:-menu}" in
+  __module)
+    trap 'log_err "命令失败（第 $LINENO 行）：$BASH_COMMAND"' ERR
+    run_module_inner "$2" "$3"
+    ;;
+  init) deploy_wizard ;;
+  deploy)
+    [[ $# -le 2 ]] || die "用法: okk deploy [配置文件]"
+    deploy_run "${2:-}"
+    ;;
+  check) deploy_check ;;
+  maintain)
+    maintain "${2:-}"
+    ;;
+  menu)
+    [[ $# -le 1 ]] || die "用法: okk menu"
+    main_menu
+    ;;
+  version)
+    [[ $# -le 1 ]] || die "用法: okk version"
+    printf 'okkk-deploy %s\n' '1.2.0'
+    ;;
+  status)
+    [[ $# -le 2 ]] || die "用法: okk status [模块]"
+    show_status "${2:-}"
+    ;;
+  creds)
+    [[ $# -le 2 ]] || die "用法: okk creds [模块]"
+    cred_show "${2:-}"
+    ;;
+  doctor)
+    [[ $# -le 1 ]] || die "用法: okk doctor"
+    doctor
+    ;;
+  ports)
+    [[ $# -le 1 ]] || die "用法: okk ports"
+    show_ports
+    ;;
+  install)
+    [[ $# -eq 2 ]] || die "用法: okk install <模块> [--set KEY=VAL]"
+    run_module "$2" install
+    ;;
+  update)
+    [[ $# -le 2 ]] || die "用法: okk update [模块]"
+    if [[ -n "${2:-}" ]]; then
+      run_module "$2" update
+    else
+      local module
+      for module in nezha kuma vaultwarden memos linkding; do if [[ "$(state_get "$module")" == installed ]]; then run_module "$module" update; fi; done
+    fi
+    ;;
+  uninstall)
+    [[ $# -eq 2 ]] || die "用法: okk uninstall <模块>"
+    run_module "$2" uninstall
+    ;;
+  backup)
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/tools/backup.sh"
+    case "${2:-}" in
+    run)
+      [[ $# -eq 2 ]] || die "用法: okk backup run"
+      backup_run
+      ;;
+    restore)
+      [[ $# -eq 3 ]] || die "用法: okk backup restore <备份目录>"
+      backup_restore "$3"
+      ;;
+    *) die "用法: okk backup run|restore <目录>" ;;
+    esac
+    ;;
+  ssh-hardening)
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/tools/ssh-hardening.sh"
+    [[ $# -eq 2 && "${2:-}" == rollback ]] || die "用法: okk ssh-hardening rollback"
+    ssh_hardening_rollback
+    ;;
+  notify)
+    [[ -n "${2:-}" ]] || die "用法: okk notify \"消息\""
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/modules/tools/bark.sh"
+    shift
+    bark_send "$*"
+    ;;
+  vaultwarden)
+    [[ $# -eq 3 && "${2:-}" == signups && ("${3:-}" == on || "${3:-}" == off) ]] || die "用法: okk vaultwarden signups on|off"
+    vaultwarden_signups "$3"
+    ;;
+  site)
+    site_dispatch "${@:2}"
+    ;;
+  *)
+    usage
+    exit 2
+    ;;
+  esac
+}
+
+vaultwarden_signups() {
+  local setting="$1" dir env_file compose
+  dir="${APP_ROOT:-/opt/okkk/apps}/vaultwarden"
+  env_file="$dir/.env"
+  compose="$dir/compose.yaml"
+  if [[ "$OKKK_DRY_RUN" != 1 && (! -f "$env_file" || ! -f "$compose") ]]; then die "Vaultwarden 尚未安装。"; fi
+  if [[ "$OKKK_DRY_RUN" == 1 ]]; then
+    printf '[dry-run] set SIGNUPS_ALLOWED=%s in %s; docker compose up -d vaultwarden\n' "$([[ "$setting" == on ]] && printf true || printf false)" "$env_file"
+    return 0
+  fi
+  python3 - "$env_file" "$setting" <<'PYCODE'
+import os, sys, tempfile
+path, setting = sys.argv[1:]
+value = 'true' if setting == 'on' else 'false'
+with open(path, encoding='utf-8') as f: lines = f.read().splitlines()
+lines = [line for line in lines if not line.startswith('SIGNUPS_ALLOWED=')]
+lines.append('SIGNUPS_ALLOWED=' + value)
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.env.')
+with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write('\n'.join(lines) + '\n')
+os.chmod(tmp, 0o600); os.replace(tmp, path)
+PYCODE
+  docker compose --project-name okkk-vaultwarden --project-directory "$dir" -f "$compose" up -d vaultwarden
+  if [[ "$setting" == on ]]; then log_warn "Vaultwarden 公开注册已开启。注册完毕后请尽快关闭。"; else log_info "Vaultwarden 公开注册已关闭。"; fi
+}
+
+init_runtime
+dispatch "$@"

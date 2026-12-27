@@ -1,0 +1,14 @@
+# managed by okkk-deploy
+name: okkk-linkding
+services:
+  linkding:
+    image: sissbruecken/linkding:latest
+    container_name: okkk-linkding
+    restart: unless-stopped
+    mem_limit: 256m
+    env_file:
+      - .env
+    volumes:
+      - ./data:/etc/linkding/data
+    ports:
+      - "127.0.0.1:9090:9090"

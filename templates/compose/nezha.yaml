@@ -1,0 +1,12 @@
+# managed by okkk-deploy
+name: okkk-nezha
+services:
+  nezha:
+    image: ghcr.io/nezhahq/nezha:latest
+    container_name: okkk-nezha
+    restart: unless-stopped
+    mem_limit: 192m
+    volumes:
+      - ./data:/dashboard/data
+    ports:
+      - "127.0.0.1:8008:8008"

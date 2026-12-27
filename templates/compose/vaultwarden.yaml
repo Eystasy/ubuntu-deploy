@@ -1,0 +1,19 @@
+# managed by okkk-deploy
+name: okkk-vaultwarden
+services:
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: okkk-vaultwarden
+    restart: unless-stopped
+    mem_limit: 192m
+    env_file:
+      - .env
+    environment:
+      DOMAIN: ${VAULT_DOMAIN}
+      SIGNUPS_ALLOWED: ${SIGNUPS_ALLOWED:-true}
+      INVITATIONS_ALLOWED: "false"
+      LOG_LEVEL: warn
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8081:80"

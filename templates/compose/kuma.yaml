@@ -1,0 +1,14 @@
+# managed by okkk-deploy
+name: okkk-kuma
+services:
+  kuma:
+    image: louislam/uptime-kuma:2
+    container_name: okkk-kuma
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      UPTIME_KUMA_DB_TYPE: sqlite
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:3001:3001"
