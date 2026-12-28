@@ -175,8 +175,8 @@ do_clean() (
     .cache .npm .wp-cli/cache
   )
   if [[ -e openlist || -e openlist.tar.gz ]]; then
-    read -r -p "是否连 openlist 一起删除？[y/N] " o
-    [[ $o == y ]] && items+=(openlist openlist.tar.gz)
+    read -r -p "是否连 openlist 一起删除？[y=是 / n=否，回车=否] " o
+    [[ $o == [yY] || $o == yes ]] && items+=(openlist openlist.tar.gz)
   fi
 
   # /tmp 里只删这些，系统目录（systemd-private-*、snap-private-tmp、.X11-unix 等）不动
@@ -214,7 +214,7 @@ do_clean() (
   echo
   echo "将删除以下内容（不带路径的位于 $R）："
   du -shc -- "${list[@]}"
-  read -r -p "确认删除请输入 yes：" a
+  read -r -p "确认删除请完整输入 yes（回车=取消）：" a
   [[ $a == yes ]] || {
     echo "已取消，什么都没删。"
     exit 0
@@ -243,7 +243,7 @@ RESTORE_PATHS=(
   root/okkk-credentials.txt root/cert root/.acme.sh
 )
 SERVICES=(mariadb php8.3-fpm docker caddy hysteria-server x-ui warp-svc notes envcheck fcc
-  nezha-agent nezha-agent-03d98bb fail2ban cron)
+  nezha-agent nezha-agent-03d98bb fail2ban cron okkk-warp-guard.timer)
 
 do_restore() (
   set -Eeuo pipefail
@@ -275,8 +275,8 @@ do_restore() (
   local_states=("$D"/var/lib/okkk-deploy/state/*.state)
   if ((${#local_states[@]})); then
     echo "!!! 这台机器上已经有部署，还原会覆盖现有数据 !!!"
-    read -r -p "确实要覆盖，请输入 OVERWRITE：" a
-    [[ $a == OVERWRITE ]] || {
+    read -r -p "确实要覆盖现有数据，请完整输入 yes（回车=取消）：" a
+    [[ $a == yes ]] || {
       echo "已取消"
       exit 1
     }
@@ -285,8 +285,8 @@ do_restore() (
       exit 1
     }
   fi
-  read -r -p "开始还原请输入 RESTORE：" a
-  [[ $a == RESTORE ]] || {
+  read -r -p "开始还原请完整输入 yes（回车=取消）：" a
+  [[ $a == yes ]] || {
     echo "已取消"
     exit 1
   }
@@ -373,7 +373,7 @@ PY
     [[ $p == opt/okkk-deploy && -f $D/opt/okkk-deploy/okk ]] && continue
     put "$p"
   done
-  for u in "$s"/etc/systemd/system/{x-ui,envcheck,hysteria-server,hysteria-server@,notes,fcc,nezha-agent*}.service "$s"/etc/systemd/system/x-ui.service.d; do
+  for u in "$s"/etc/systemd/system/{x-ui,envcheck,hysteria-server,hysteria-server@,notes,fcc,nezha-agent*}.service "$s"/etc/systemd/system/x-ui.service.d "$s"/etc/systemd/system/warp-svc.service.d "$s"/etc/systemd/system/okkk-warp-guard.{service,timer}; do
     put "${u#"$s"/}"
   done
   for pair in notes.db:var/lib/notes/db.sqlite x-ui.db:etc/x-ui/x-ui.db; do

@@ -15,7 +15,7 @@ _wiz() { # KEY 提示 默认值 [secret]
     printf '\n'
     value="${value:-${!key:-}}"
   else
-    value="$(ask "$2 [${current}]" "$current")"
+    value="$(ask "$2" "$current")"
   fi
   [[ -z "$value" ]] || {
     cfg_set "$key" "$value"
@@ -26,9 +26,9 @@ _wiz() { # KEY 提示 默认值 [secret]
 deploy_wizard() {
   [[ "$EUID" -eq 0 || "$CONFIG_FILE" != /etc/* ]] || die "请用 root 运行。"
   deploy_init_config
-  log_info "回车使用方括号里的值。域名填 - 表示不安装该项。"
-  _wiz BASE_DOMAIN "主域名（如 example.com）" ""
-  _wiz ACME_EMAIL "邮箱（证书与后台账号）" "${BASE_DOMAIN:+admin@$BASE_DOMAIN}"
+  log_info "按回车使用提示里的默认值。域名填 - 表示不安装该项。"
+  _wiz_required BASE_DOMAIN "主域名（必填，如 example.com）" valid_domain || return 1
+  _wiz_required ACME_EMAIL "邮箱（必填，证书与后台账号）" valid_email "admin@$BASE_DOMAIN" || return 1
   _wiz ADMIN_USER "统一管理员用户名" "admin"
   _wiz ADMIN_PASSWORD "统一管理员密码（8 位以上）" "" secret
   [[ -z "${ADMIN_PASSWORD:-}" ]] || valid_preset_password "$ADMIN_PASSWORD" || die "密码不合规则，请重新运行向导。"
@@ -39,7 +39,149 @@ deploy_wizard() {
   _wiz DEPLOY_WARP "安装 WARP 分流 1/0" "1"
   _wiz DEPLOY_APPS "Docker 应用（逗号分隔，none 不装）" "nezha,kuma,vaultwarden,memos,linkding"
   _wiz CF_API_TOKEN "Cloudflare API Token（可自动添加解析）" "" secret
-  log_info "已保存到 $CONFIG_FILE（权限 600）。下一步：okk 13 检查，okk 14 部署。"
+  log_info "已保存到 $CONFIG_FILE（权限 600）。可用 okk 13 检查，okk 14 安装。"
+}
+
+valid_domain() { [[ "$1" =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]]; }
+valid_email() { [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$ ]]; }
+
+_wiz_required() { # KEY 提示 校验函数 [默认值]
+  local key="$1" current="${!1:-${4:-}}" value hint
+  while true; do
+    hint=""
+    [[ -z "$current" ]] || hint=" [回车=$current]"
+    value=""
+    if ! read -r -p "$2$hint " value && [[ -z "$value" ]]; then return 1; fi
+    value="${value:-$current}"
+    "$3" "$value" && break
+    log_warn "格式不正确，请重新输入。"
+  done
+  cfg_set "$key" "$value"
+  printf -v "$key" '%s' "$value"
+}
+
+# 只读检查令牌能否看到该域名的区域。令牌走环境变量，不进命令行参数。
+cf_token_ok() {
+  CF_API_TOKEN="$1" python3 - "$2" <<'PY'
+import json, os, sys, urllib.request
+parts = sys.argv[1].split('.')
+try:
+    for i in range(len(parts) - 1):
+        req = urllib.request.Request('https://api.cloudflare.com/client/v4/zones?name=' + '.'.join(parts[i:]),
+                                     headers={'Authorization': 'Bearer ' + os.environ['CF_API_TOKEN']})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if json.load(resp).get('result'):
+                sys.exit(0)
+except OSError:
+    pass
+sys.exit(1)
+PY
+}
+
+# 引导式：只问域名、邮箱、Cloudflare 令牌，其余使用默认值。
+deploy_guided() {
+  local token=""
+  deploy_init_config
+  _wiz_required BASE_DOMAIN "1/3 主域名（如 example.com）" valid_domain || return 1
+  _wiz_required ACME_EMAIL "2/3 邮箱" valid_email "admin@$BASE_DOMAIN" || return 1
+  printf '3/3 Cloudflare API Token：填写后自动添加域名解析。\n'
+  printf '    获取：Cloudflare 控制台 → My Profile → API Tokens → Create Token → 模板 “Edit zone DNS”。\n'
+  printf '    注意不是 Global API Key。\n'
+  while true; do
+    token=""
+    read -r -s -p "    粘贴 Token（不回显；回车=跳过，之后手动添加解析） " token || true
+    printf '\n'
+    [[ -n "$token" ]] || {
+      log_warn "未设置 Token：安装前请把各子域名的 A 记录手动指向本机。"
+      return 0
+    }
+    cf_token_ok "$token" "$BASE_DOMAIN" && break
+    log_warn "该 Token 无法访问 $BASE_DOMAIN（令牌错误、权限不足或网络问题），请重试。"
+  done
+  cfg_set CF_API_TOKEN "$token"
+  CF_API_TOKEN="$token"
+  log_info "Token 验证通过。"
+}
+
+# 首次使用：先把域名等环境配置好。返回 1 表示用户退出。
+deploy_welcome() {
+  local choice
+  while true; do
+    printf '\n========== 欢迎使用 Ubuntu 一键部署和维护系统 ==========\n'
+    printf '第一步：创建环境配置\n'
+    printf '  1) 引导式创建（推荐：域名、邮箱、Cloudflare API Token）\n'
+    printf '  2) 手动创建（逐项填写，域名和邮箱必填）\n'
+    printf '  0) 退出\n'
+    choice="$(ask "请选择" "1")"
+    case "$choice" in
+      1) deploy_guided && return 0 ;;
+      2) deploy_wizard && return 0 ;;
+      0) return 1 ;;
+      *) log_warn "无效选项。" ;;
+    esac
+    [[ -t 0 ]] || return 1
+  done
+}
+
+# 返回 0 继续到主菜单；返回 2 表示用户选择退出。
+deploy_install_menu() {
+  local choice
+  while true; do
+    printf '\n第二步：选择安装方式\n'
+    printf '  1) 一键完整安装（系统优化、网站、节点、Docker 及应用、备份）\n'
+    printf '  2) 一键安装（不含 Docker 及其应用）\n'
+    printf '  3) 完全自定义（进入主菜单，自己选择要装什么）\n'
+    printf '  0) 退出\n'
+    choice="$(ask "请选择" "2")"
+    case "$choice" in
+      1) deploy_set_profile full ;;
+      2) deploy_set_profile nodocker ;;
+      3)
+        log_info "自定义安装建议顺序：2 服务器优化 → 5 代理节点 / 4 网站管理 → 6 应用。依赖会自动安装。"
+        return 0
+        ;;
+      0) return 2 ;;
+      *)
+        log_warn "无效选项。"
+        continue
+        ;;
+    esac
+    deploy_run "" || log_warn "安装未全部完成。"
+    return 0
+  done
+}
+
+deploy_set_profile() {
+  deploy_init_config
+  cfg_set INSTALL_PROFILE "$1"
+  INSTALL_PROFILE="$1"
+  if [[ "$1" == full && (-z "${DEPLOY_APPS:-}" || "${DEPLOY_APPS:-}" == none) ]]; then
+    DEPLOY_APPS="nezha,kuma,vaultwarden,memos,linkding"
+    cfg_set DEPLOY_APPS "$DEPLOY_APPS"
+  fi
+}
+
+# 自定义安装单个模块时：有 Cloudflare 令牌就先补齐该域名的 A 记录。
+dns_auto() {
+  local domain="$1" ip i
+  [[ "${OKKK_DRY_RUN:-0}" != 1 ]] || return 0
+  # 全新系统可能还没有 dig，各模块的 DNS 检查都依赖它。
+  if ! command -v dig >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
+    apt_update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y dnsutils curl ca-certificates
+  fi
+  [[ -n "${CF_API_TOKEN:-}" ]] || return 0
+  ip="$(curl -4 -fsS --max-time 10 https://api.ipify.org)" || return 0
+  [[ " $(dig +short A "$domain" @1.1.1.1 2>/dev/null | tr '\n' ' ') " != *" $ip "* ]] || return 0
+  log_info "通过 Cloudflare 添加解析：$domain"
+  deploy_cloudflare_dns "$ip" "$domain" || {
+    log_warn "自动添加解析失败：$domain"
+    return 0
+  }
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    [[ " $(dig +short A "$domain" @1.1.1.1 2>/dev/null | tr '\n' ' ') " != *" $ip "* ]] || return 0
+    sleep 5
+  done
 }
 
 # 根据配置补全默认值。子进程要能读到，所以 export。
@@ -52,6 +194,7 @@ deploy_resolve() {
   [[ "$XUI_DOMAIN" != - ]] || DEPLOY_XUI=0
   [[ "$HY2_DOMAIN" != - ]] || DEPLOY_HY2=0
   : "${DEPLOY_XUI:=1}" "${DEPLOY_HY2:=1}"
+  [[ "${INSTALL_PROFILE:-}" != nodocker ]] || DEPLOY_APPS=none
   DEPLOY_APPS="${DEPLOY_APPS//,/ }"
   [[ "$DEPLOY_APPS" != none ]] || DEPLOY_APPS=""
   for app in $DEPLOY_APPS; do
@@ -220,9 +363,10 @@ deploy_run() {
   if [[ "${OKKK_YES:-0}" != 1 ]]; then
     printf '将部署：\n'
     deploy_domains | sed 's/^/  /'
-    confirm "开始部署？" || return 1
+    printf '过程中会自动启用防火墙 UFW（先放行 SSH 端口）。\n'
+    confirm "开始部署？" y || return 1
   fi
-  OKKK_YES=1
+  local OKKK_YES=1 # 仅本次部署自动确认，结束后菜单恢复交互
   export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
   DEPLOY_LOG=/dev/null
   if [[ "$OKKK_DRY_RUN" != 1 ]]; then
@@ -247,7 +391,7 @@ deploy_run() {
   [[ "$TYPECHO_DOMAIN" == - ]] || deploy_step "Typecho $TYPECHO_DOMAIN" - deploy_site "${TYPECHO_NAME:-web}" typecho "$TYPECHO_DOMAIN"
   [[ "$DEPLOY_WARP" != 1 ]] || deploy_step "WARP" warp run_module warp
   [[ "$DEPLOY_HY2" != 1 ]] || deploy_step "Hysteria2" hysteria2 run_module hysteria2
-  [[ "$DEPLOY_XUI" != 1 ]] || deploy_step "3x-ui + Reality" xui run_module xui
+  [[ "$DEPLOY_XUI" != 1 ]] || deploy_step "3x-ui + 节点" xui run_module xui
   if [[ -n "$DEPLOY_APPS" ]]; then
     deploy_step "Docker" docker run_module docker
     deploy_step "预拉取应用镜像" - deploy_pull_images
@@ -280,6 +424,11 @@ deploy_hy2_link() {
       "$password" "$HY2_SAVED_DOMAIN" "$HY2_SAVED_PORT" "$HY2_SAVED_HOP_START" "$HY2_SAVED_HOP_END" \
       "$(openssl x509 -noout -fingerprint -sha256 -in /etc/hysteria/server.crt | sed 's/.*=//')"
   )
+}
+
+creds_view() {
+  cred_show "${1:-}" || return 1
+  [[ -n "${1:-}" && "${1:-}" != hysteria2 ]] || deploy_hy2_link
 }
 
 deploy_report() {

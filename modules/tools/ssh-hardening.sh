@@ -34,12 +34,12 @@ mod_install() {
   local keys="${SSH_AUTHORIZED_KEYS:-/root/.ssh/authorized_keys}" answer
   if [[ "$OKKK_DRY_RUN" != 1 ]]; then [[ -s "$keys" ]] || die "未发现非空 authorized_keys：$keys。先配置 SSH 公钥并验证密钥登录。"; fi
   if [[ "$OKKK_DRY_RUN" == 1 ]]; then
-    printf '[dry-run] verify authorized_keys (when running on VPS); require exact confirmation SSH-KEY-LOGIN-TESTED after a separate key-login test; backup existing drop-in; write PasswordAuthentication no + PermitRootLogin prohibit-password; sshd -t; reload ssh\n'
+    printf '[dry-run] verify authorized_keys (when running on VPS); require typing yes (confirms SSH-KEY-LOGIN-TESTED) after a separate key-login test; backup existing drop-in; write PasswordAuthentication no + PermitRootLogin prohibit-password; sshd -t; reload ssh\n'
     return
   fi
   log_warn '请保持当前 SSH 会话不关闭，并在另一个新终端窗口成功使用密钥登录。'
-  read -r -p '确认新窗口密钥登录成功后，输入 SSH-KEY-LOGIN-TESTED：' answer
-  [[ "$answer" == SSH-KEY-LOGIN-TESTED ]] || die '未确认新窗口密钥登录，未修改 SSH 配置。'
+  read -r -p '将关闭密码登录。请先在新窗口测试密钥登录成功，再完整输入 yes 确认（回车=取消）：' answer
+  [[ "$answer" == yes ]] || die '未确认新窗口密钥登录，未修改 SSH 配置。'
   # 主配置未 Include drop-in 目录时，加固文件不会生效，先确认。
   if [[ -f /etc/ssh/sshd_config ]] && ! grep -Eq '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' /etc/ssh/sshd_config; then
     die "/etc/ssh/sshd_config 未 Include /etc/ssh/sshd_config.d/，加固 drop-in 不会生效；请先人工确认。"

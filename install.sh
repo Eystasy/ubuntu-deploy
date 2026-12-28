@@ -107,8 +107,8 @@ fi
 if [[ "${ID:-}" != ubuntu || "${VERSION_ID:-}" != "24.04" ]]; then
   echo "警告：官方基准环境为 Ubuntu 24.04；当前为 ${PRETTY_NAME:-未知系统}。" >&2
   answer=""
-  read -r -p "仍要继续吗？输入 YES: " answer || true
-  [[ "$answer" == "YES" ]] || exit 1
+  read -r -p "仍要继续吗？[y=是 / n=否，回车=否] " answer || true
+  [[ "$answer" =~ ^([yY]|yes|YES)$ ]] || exit 1
 fi
 
 if ((LOCAL)); then

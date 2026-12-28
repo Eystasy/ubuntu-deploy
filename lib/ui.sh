@@ -4,11 +4,11 @@ set -Eeuo pipefail
 # 所有菜单项都有编号：组号 + 序号。okk 82 与进入菜单依次输入 8、2 等价。
 MENU_GROUPS=("一键部署" "服务器优化" "运行环境" "网站管理" "代理节点" "应用" "运维工具" "系统维护" "状态与模块")
 MENU_ITEMS=(
-  "11:配置向导（域名 / 账号密码 / 组件）" "12:直接编辑配置文件" "13:部署前检查" "14:开始一键部署" "15:查看部署结果与账号"
+  "11:配置向导（域名 / 账号密码 / 组件）" "12:直接编辑配置文件" "13:部署前检查" "14:安装（完整 / 不含 Docker / 自定义）" "15:查看部署结果与账号"
   "21:Swap" "22:服务器精简" "23:基础环境" "24:依次执行 21→22→23"
   "31:PHP-FPM + MariaDB" "32:Caddy" "33:Docker"
   "41:添加 WordPress" "42:添加 Typecho" "43:站点列表" "44:下线站点（保留数据）" "45:重新上线站点"
-  "51:3x-ui + Reality" "52:Hysteria2" "53:WARP（本地代理）" "54:查看节点链接与账号"
+  "51:3x-ui 面板 + 默认节点（Reality / VMess）" "52:Hysteria2" "53:WARP（本地代理）" "54:查看节点链接与账号" "55:添加节点（VMess / VLESS / Trojan / SS2022）"
   "61:哪吒面板" "62:Uptime Kuma" "63:Vaultwarden" "64:Memos" "65:linkding" "66:安装以上全部" "67:关闭 Vaultwarden 注册" "68:开启 Vaultwarden 注册"
   "71:安装每日备份任务" "72:立即备份（本机）" "73:从本机备份目录恢复" "74:SSH 密钥登录加固" "75:回滚 SSH 加固" "76:Bark 通知"
   "81:一键检测" "82:一键备份（整机迁移包）" "83:一键清理" "84:查看失败的服务" "85:查看容器" "86:查看磁盘" "87:查看服务日志" "88:一键还原" "89:重启服务"
@@ -32,9 +32,16 @@ menu_group() {
 }
 
 main_menu() {
-  local i choice
+  local i choice rc
+  # 首次交互运行：先建环境配置，再选安装方式。
+  if [[ -z "${BASE_DOMAIN:-}" && -t 0 && "${OKKK_YES:-0}" != 1 && "${OKKK_DRY_RUN:-0}" != 1 && "${EUID}" -eq 0 ]]; then
+    deploy_welcome || return 0
+    rc=0
+    deploy_install_menu || rc=$?
+    ((rc != 2)) || return 0
+  fi
   while true; do
-    printf '\nokkk-deploy v1.2.0\n'
+    printf '\n欢迎使用 Ubuntu 一键部署和维护系统（okkk-deploy v1.2.0）\n'
     for i in "${!MENU_GROUPS[@]}"; do printf '  %d) %s\n' "$((i + 1))" "${MENU_GROUPS[i]}"; done
     printf '  0) 退出\n'
     choice="$(ask "请选择" "0")"
@@ -75,6 +82,23 @@ menu_add_site() {
   okk_sub site add --type "$type" --name "$name" --domain "$domain" --email "$email"
 }
 
+menu_add_nodes() {
+  local input n
+  local -a kinds=(reality vmess vless-ws trojan ss2022) picked=()
+  printf '  1) VLESS + Reality\n  2) VMess + WS + TLS\n  3) VLESS + WS + TLS\n  4) Trojan + TLS\n  5) Shadowsocks 2022\n'
+  input="$(ask "输入序号，可多选（如 2 4），0 取消" "1 2")"
+  for n in ${input//,/ }; do
+    [[ "$n" != 0 ]] || return 0
+    [[ "$n" =~ ^[1-5]$ ]] || {
+      log_warn "无效序号：$n"
+      return 1
+    }
+    picked+=("${kinds[n - 1]}")
+  done
+  ((${#picked[@]})) || return 0
+  okk_sub nodes "${picked[@]}"
+}
+
 # 执行编号对应的动作；失败只提示，不退出菜单。
 menu_code() {
   local code="$1"
@@ -95,7 +119,14 @@ menu_action() {
       "${EDITOR:-nano}" "$CONFIG_FILE"
       ;;
     13) okk_sub check ;;
-    14) deploy_run "" ;;
+    14)
+      if [[ "${OKKK_YES:-0}" == 1 || "${OKKK_DRY_RUN:-0}" == 1 ]]; then
+        deploy_run ""
+      else
+        [[ -n "${BASE_DOMAIN:-}" ]] || deploy_welcome || return 0
+        deploy_install_menu || true
+      fi
+      ;;
     15) deploy_report ;;
     21) run_module swap ;;
     22) run_module trim ;;
@@ -119,11 +150,10 @@ menu_action() {
     52) run_module hysteria2 ;;
     53) run_module warp ;;
     54)
-      cred_show xui-reality
-      cred_show hysteria2
-      cred_show xui
+      for m in xui-reality xui-vmess xui-vless-ws xui-trojan xui-ss2022 hysteria2 xui; do cred_show "$m"; done
       deploy_hy2_link
       ;;
+    55) menu_add_nodes ;;
     61) run_module nezha ;;
     62) run_module kuma ;;
     63) run_module vaultwarden ;;
@@ -155,7 +185,7 @@ menu_action() {
     89) maintain restart ;;
     91) okk_sub status ;;
     92) okk_sub doctor ;;
-    93) cred_show "" ;;
+    93) creds_view "" ;;
     94) show_ports ;;
     95) okk_sub update ;;
     96 | 97)

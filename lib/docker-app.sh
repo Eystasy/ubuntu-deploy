@@ -13,6 +13,7 @@ app_domain_preflight() {
     log_info "dry-run：跳过 DNS A 记录检查 $domain"
     return 0
   fi
+  dns_auto "$domain"
   command -v dig >/dev/null 2>&1 || die "缺少 dig/dnsutils；请先安装 dnsutils。"
   records="$(dig +short A "$domain" | awk '/^[0-9.]+$/ {print}' | sort -u)"
   [[ -n "$records" ]] || die "$domain 没有 A 记录；请先配置 DNS。"

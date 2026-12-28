@@ -49,7 +49,8 @@ okk - okkk-deploy 管理命令（v1.2.0）
   okk maintain detect|backup|clean|restore  系统维护
   okk install <模块> [--set KEY=VAL]  安装 swap|trim|base|caddy|php-mariadb|docker|xui|hysteria2|warp|nezha|kuma|vaultwarden|memos|linkding|backup|ssh-hardening|bark
   okk status [模块]           查看模块状态
-  okk creds [模块]            查看凭据（仅 root）
+  okk creds [模块]            查看凭据与分享链接（仅 root）
+  okk nodes [类型...]         添加节点：reality vmess vless-ws trojan ss2022
   okk update [模块]           更新单个模块或全部已安装模块
   okk uninstall <模块>        卸载模块（默认保留数据）
   okk site add --type wordpress|typecho --name blog --domain blog.example.com [--title 标题 --email 管理员邮箱 --language zh_CN] [--manual] [--skip-dns-check] [--redirect-root]
@@ -171,7 +172,10 @@ show_ports() {
       source "$STATE_DIR/xui.env"
       xui_reality_port="${XUI_SAVED_REALITY_PORT:-4443}"
     fi
-    printf '  %s/tcp  Xray Reality（在 3x-ui 面板内创建入站后使用）\n' "${xui_reality_port:-4443}"
+    printf '  %s/tcp  Xray Reality\n' "${xui_reality_port:-4443}"
+    if [[ -r "$STATE_DIR/xui-nodes.ports" ]]; then
+      awk -v r="${xui_reality_port:-4443}/tcp" '$0 != r {print "  " $0 "  Xray 节点"}' "$STATE_DIR/xui-nodes.ports"
+    fi
   fi
   if [[ "$(state_get nezha)" == installed || "$(state_get kuma)" == installed || "$(state_get vaultwarden)" == installed || "$(state_get memos)" == installed || "$(state_get linkding)" == installed ]]; then
     printf '  Docker 应用端口仅绑定 127.0.0.1；公网只需 Caddy 的 80/tcp、443/tcp（及可选 443/udp）。\n'
@@ -310,6 +314,7 @@ run_module_inner() {
       else die "模块 $module 暂未提供自动更新策略；请按上游升级流程操作。"; fi
       ;;
     uninstall) mod_uninstall ;;
+    nodes) mod_nodes ;;
     *) die "未知模块操作：$action" ;;
   esac
 }
@@ -491,7 +496,7 @@ dispatch() {
       ;;
     creds)
       [[ $# -le 2 ]] || die "用法: okk creds [模块]"
-      cred_show "${2:-}"
+      creds_view "${2:-}"
       ;;
     doctor)
       [[ $# -le 1 ]] || die "用法: okk doctor"
@@ -500,6 +505,15 @@ dispatch() {
     ports)
       [[ $# -le 1 ]] || die "用法: okk ports"
       show_ports
+      ;;
+    nodes)
+      shift
+      if (($#)); then
+        local IFS=,
+        OKKK_SETTINGS+=("XUI_NODES=$*")
+        unset IFS
+      fi
+      run_module xui nodes
       ;;
     install)
       [[ $# -eq 2 ]] || die "用法: okk install <模块> [--set KEY=VAL]"

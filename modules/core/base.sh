@@ -44,6 +44,10 @@ _base_allow_installed() {
       printf '%s' "${XUI_SAVED_REALITY_PORT:-4443}"
     )"
     valid_port "$p" && fw_allow "$p/tcp" xui
+    if [[ -r "$dir/xui-nodes.ports" ]]; then
+      local node_port
+      while IFS= read -r node_port; do fw_allow "$node_port" xui; done <"$dir/xui-nodes.ports"
+    fi
   fi
   if [[ "$(state_get hysteria2)" == installed ]]; then
     p="$(
@@ -69,7 +73,7 @@ mod_status() {
 }
 
 mod_install() {
-  local timezone ssh_port upgrade_answer
+  local timezone ssh_port
   timezone="${TIMEZONE:-Asia/Singapore}"
   ssh_port="$(_base_ssh_ports | paste -sd, -)"
   command -v apt-get >/dev/null 2>&1 || {
@@ -78,8 +82,8 @@ mod_install() {
   }
   log_info "将安装基础工具：${BASE_PACKAGES[*]}"
   apt_update
-  upgrade_answer="$(ask "是否执行 apt full-upgrade？" "n")"
-  if [[ "$upgrade_answer" == y || "$upgrade_answer" == Y ]]; then run env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold full-upgrade; fi
+  # 一键部署（--yes）时保持默认“否”。
+  if [[ "${OKKK_YES:-0}" != 1 ]] && yesno "是否执行 apt full-upgrade（升级全部软件包，耗时较长）？" n; then run env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold full-upgrade; fi
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${BASE_PACKAGES[@]}"
   if command -v timedatectl >/dev/null 2>&1; then run timedatectl set-timezone "$timezone"; fi
 
@@ -144,7 +148,7 @@ FAIL2BAN
     local ufw_status
     ufw_status="$(ufw status 2>/dev/null || true)"
     if ! grep -q '^Status: active' <<<"$ufw_status"; then
-      confirm "即将启用 UFW。已先放行 SSH TCP/$ssh_port；确认继续？" || {
+      confirm_danger "即将启用防火墙 UFW（默认拒绝入站，已先放行 SSH TCP/$ssh_port）" || {
         log_warn "用户取消启用 UFW；SSH 放行规则已保留。"
         return 1
       }

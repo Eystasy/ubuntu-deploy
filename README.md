@@ -2,6 +2,19 @@
 
 面向小内存 VPS 的模块化 Bash 部署工具。当前版本 **v1.2.0**：包含服务器初始化、WordPress/Typecho 多站点、代理服务、五个独立 Docker 应用，以及备份、恢复、SSH 加固和 Bark 运维工具。
 
+## 一键启动
+
+以 root 运行（普通用户先执行 `sudo -i`）：
+
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/Eystasy/ubuntu-deploy/main/install.sh)
+```
+
+首次进入先创建环境配置（引导式：域名、邮箱、Cloudflare API Token；或手动），再选择：完整安装 / 不含 Docker / 完全自定义 / 退出。
+
+节点默认创建 Reality 与 VMess+WS+TLS，`okk 55` 可添加 VLESS+WS+TLS、Trojan、Shadowsocks 2022。
+WARP 自带内存守护（`WARP_MEM_LIMIT_MB`，默认 300）；已安装 WARP 的机器执行 `okk update warp` 补装。
+
 ## 快速部署（v1.2.0）
 
 1. 电脑上复制 `config.env.example` 为 `okkk.env`，至少填 `BASE_DOMAIN`、`ACME_EMAIL`，按需填 `ADMIN_USER`、`ADMIN_PASSWORD`、`CF_API_TOKEN`。
@@ -175,7 +188,7 @@ okk install ssh-hardening
 okk ssh-hardening rollback
 ```
 
-仅在 `/root/.ssh/authorized_keys` 非空、并且用户已在新 SSH 窗口验证密钥登录后才允许加固。需输入 `SSH-KEY-LOGIN-TESTED`；工具先备份原 drop-in、执行 `sshd -t`，再 reload。当前 SSH 会话必须保持打开。回滚命令恢复原配置。
+仅在 `/root/.ssh/authorized_keys` 非空、并且用户已在新 SSH 窗口验证密钥登录后才允许加固。需完整输入 `yes`；工具先备份原 drop-in、执行 `sshd -t`，再 reload。当前 SSH 会话必须保持打开。回滚命令恢复原配置。
 
 ### Bark
 

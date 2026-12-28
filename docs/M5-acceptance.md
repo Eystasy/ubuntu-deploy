@@ -61,7 +61,7 @@ okk install ssh-hardening
 ```
 
 - [ ] 先在一个新的终端窗口成功使用 SSH 密钥登录。
-- [ ] 当前 SSH 会话保持打开，输入 `SSH-KEY-LOGIN-TESTED` 才允许继续。
+- [ ] 当前 SSH 会话保持打开，完整输入 `yes` 才允许继续。
 - [ ] 工具备份原有 drop-in，写入 `PasswordAuthentication no` 与 `PermitRootLogin prohibit-password`。
 - [ ] `sshd -t` 成功后才 reload SSH。
 - [ ] 新窗口再次验证密钥登录。

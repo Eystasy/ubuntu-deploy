@@ -78,7 +78,7 @@ mod_install() {
   ((needed_gb < 1)) && needed_gb=1
   if ((active_bytes > 0)); then
     log_warn "检测到现有 Swap 约 $((active_bytes / 1073741824))G，小于目标 ${target_gb}G；将追加 ${needed_gb}G。"
-    confirm "追加一个独立 Swap 文件（不会覆盖现有 Swap）？" || {
+    confirm "追加一个独立 Swap 文件（不会覆盖现有 Swap）？" y || {
       log_info "按要求跳过 Swap 扩容。"
       return 0
     }

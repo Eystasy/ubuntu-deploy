@@ -58,12 +58,13 @@ mod_install() {
     basic_user="${XUI_SAVED_BASIC_USER:-}"
     basic_pass="${XUI_SAVED_BASIC_PASS:-}"
   fi
-  [[ -n "$domain" ]] || domain="$(ask '3x-ui 面板域名（需 DNS 指向本机）' '')"
+  [[ -n "$domain" ]] || domain="$(ask '3x-ui 面板域名' "${BASE_DOMAIN:+xui.$BASE_DOMAIN}")"
   [[ "$domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] || die "请设置有效的 XUI_DOMAIN。"
   valid_int_range "$panel_port" 1024 65535 || die "XUI_PANEL_PORT 必须为 1024–65535。"
   panel_port=$((10#$panel_port))
   valid_port "$reality_port" || die "XUI_REALITY_PORT 必须为 1–65535。"
   reality_port=$((10#$reality_port))
+  dns_auto "$domain"
   xui_dns_preflight "$domain"
   [[ "$(state_get caddy)" == installed ]] || run_module caddy install
   if [[ -z "$panel_path" || -z "$username" || -z "$password" || -z "$basic_user" || -z "$basic_pass" ]]; then
@@ -74,7 +75,7 @@ mod_install() {
     basic_user="$(pick_user "${XUI_BASIC_USER:-${ADMIN_USER:-}}" "b$(gen_password 17)")" || die "Basic Auth 用户名无效。"
     basic_pass="$(pick_password "${XUI_BASIC_PASSWORD:-${ADMIN_PASSWORD:-}}" 32)" || die "Basic Auth 密码无效。"
   fi
-  log_info "安装计划：3x-ui 官方脚本；面板监听 127.0.0.1:$panel_port；随机 Web 路径；Caddy HTTPS + Basic Auth；Reality 入站建议端口 ${reality_port}/tcp。"
+  log_info "安装计划：3x-ui 官方脚本；面板监听 127.0.0.1:$panel_port；随机 Web 路径；Caddy HTTPS + Basic Auth；默认创建 Reality 与 VMess 节点。"
   if [[ "$OKKK_DRY_RUN" == 1 ]]; then
     printf '[dry-run] download official installer %s to temp file; review; execute with bash\n' "$XUI_INSTALL_URL"
     printf '[dry-run] x-ui setting -username <random> -password <random> -port %s -webBasePath <random>\n' "$panel_port"
@@ -166,62 +167,91 @@ CADDY
   )
   chmod 0600 "$state_file"
   state_set "$module_id" installed
-  if [[ "${XUI_AUTO_REALITY:-1}" == 1 ]]; then
-    local token link
-    token="$("$xui_bin" setting -getApiToken -tokenName okkk 2>/dev/null | awk '/^apiToken:/ {print $2}')"
-    if [[ -n "$token" ]] && link="$(XUI_TOKEN="$token" xui_reality_create "http://127.0.0.1:${panel_port}/${panel_path}" "$domain" "$reality_port" "${REALITY_SNI:-www.microsoft.com}")"; then
-      if [[ -n "$link" ]]; then
-        cred_save xui-reality SHARE_LINK "$link"
-        log_info "Reality 入站已自动创建，分享链接：okk creds xui-reality"
-      else
-        log_info "端口 ${reality_port} 已有入站，保持不变。"
-      fi
-    else
-      log_warn "Reality 入站自动创建失败；请在面板内手动创建（端口 ${reality_port}/tcp）。"
-    fi
-  fi
-  log_info "3x-ui 已安装。建议登录后启用 2FA，并确认云防火墙放行 ${reality_port}/tcp。"
+  (mod_nodes) || log_warn "部分节点未创建成功，可稍后用 okk 55 重试。"
+  log_info "3x-ui 已安装。建议登录后启用 2FA，并确认云防火墙已放行节点端口（okk 94）。"
 }
 
-# 通过面板 API 创建 VLESS+Reality 入站，成功时输出分享链接。令牌经环境变量传入。
-xui_reality_create() {
-  python3 - "$@" <<'PY'
-import json, os, secrets, sys, time, urllib.parse, urllib.request, uuid
-base, host, port, sni = sys.argv[1].rstrip('/'), sys.argv[2], int(sys.argv[3]), sys.argv[4]
-head = {'Authorization': 'Bearer ' + os.environ['XUI_TOKEN'], 'Content-Type': 'application/json'}
-def call(path, body=None, method=None):
-    data = None if body is None else json.dumps(body).encode()
-    req = urllib.request.Request(base + '/panel/api' + path, data=data, headers=head, method=method)
-    with urllib.request.urlopen(req, timeout=20) as r:
-        out = json.load(r)
-    if not out.get('success'):
-        raise SystemExit(out.get('msg') or path + ' failed')
-    return out.get('obj')
-for attempt in range(10):
-    try:
-        inbounds = call('/inbounds/list') or []
-        break
-    except OSError:
-        if attempt == 9:
-            raise
-        time.sleep(2)
-if any(i.get('port') == port for i in inbounds):
-    sys.exit(0)
-keys = call('/server/getNewX25519Cert')
-uid, sid = str(uuid.uuid4()), secrets.token_hex(4)
-call('/inbounds/add', {
-    'remark': 'okkk-reality', 'enable': True, 'listen': '', 'port': port, 'protocol': 'vless',
-    'settings': json.dumps({'clients': [{'id': uid, 'email': 'okkk', 'flow': 'xtls-rprx-vision', 'enable': True}], 'decryption': 'none'}),
-    'streamSettings': json.dumps({'network': 'tcp', 'security': 'reality', 'tcpSettings': {'header': {'type': 'none'}},
-        'realitySettings': {'target': sni + ':443', 'serverNames': [sni], 'privateKey': keys['privateKey'], 'shortIds': [sid],
-                            'settings': {'publicKey': keys['publicKey'], 'fingerprint': 'chrome'}}}),
-    'sniffing': json.dumps({'enabled': True, 'destOverride': ['http', 'tls', 'quic']}),
-})
-call('/server/restartXrayService', method='POST')
-query = urllib.parse.urlencode({'type': 'tcp', 'security': 'reality', 'pbk': keys['publicKey'], 'fp': 'chrome',
-                                'sni': sni, 'sid': sid, 'flow': 'xtls-rprx-vision'})
-print(f'vless://{uid}@{host}:{port}?{query}#okkk-reality')
-PY
+# 找 Caddy 为该域名签发的证书（多个签发机构时取最新）。首次签发可能要等几十秒。
+xui_caddy_cert() {
+  local root="${CADDY_DATA_DIR:-/var/lib/caddy/.local/share/caddy}/certificates" found="" i
+  for i in {1..18}; do
+    found="$(find "$root" -type f -name "$1.crt" -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n1 | cut -d' ' -f2-)"
+    [[ -z "$found" || ! -s "${found%.crt}.key" ]] || {
+      printf '%s' "$found"
+      return 0
+    }
+    ((i == 18)) || sleep 5
+  done
+  return 1
+}
+
+# 按 XUI_NODES 创建节点（默认 Reality + VMess），可重复运行。
+mod_nodes() {
+  local dir="${STATE_DIR:-/var/lib/okkk-deploy/state}" kinds="${XUI_NODES:-reality,vmess}"
+  local kind port protos proto token="" cert="" out link rc failed=0 ports_file
+  ports_file="$dir/xui-nodes.ports"
+  [[ "${XUI_AUTO_REALITY:-1}" == 1 || -n "${XUI_NODES:-}" ]] || kinds=vmess
+  kinds="${kinds//,/ }"
+  [[ "$kinds" != none ]] || return 0
+  for kind in $kinds; do
+    [[ "$kind" =~ ^(reality|vmess|vless-ws|trojan|ss2022)$ ]] || die "未知节点类型：$kind"
+  done
+  if [[ "$OKKK_DRY_RUN" == 1 ]]; then
+    printf '[dry-run] create 3x-ui nodes: %s\n' "$kinds"
+    return 0
+  fi
+  [[ -r "$dir/xui.env" && -x /usr/local/x-ui/x-ui ]] || die "请先安装 3x-ui（okk 51）。"
+  # shellcheck source=/dev/null
+  source "$dir/xui.env"
+  token="$(/usr/local/x-ui/x-ui setting -getApiToken -tokenName okkk 2>/dev/null | awk '/^apiToken:/ {print $2}')"
+  [[ -n "$token" ]] || die "无法获取 3x-ui API 令牌。"
+  for kind in $kinds; do
+    protos=tcp
+    case "$kind" in
+      reality) port="${XUI_REALITY_PORT:-${XUI_SAVED_REALITY_PORT:-4443}}" ;;
+      vmess) port="${XUI_VMESS_PORT:-2087}" ;;
+      vless-ws) port="${XUI_VLESS_WS_PORT:-2083}" ;;
+      trojan) port="${XUI_TROJAN_PORT:-9443}" ;;
+      ss2022)
+        port="${XUI_SS_PORT:-8388}"
+        protos="tcp udp"
+        ;;
+    esac
+    valid_port "$port" || die "节点端口无效：$port"
+    if [[ "$kind" =~ ^(vmess|vless-ws|trojan)$ && -z "$cert" ]]; then
+      cert="$(xui_caddy_cert "$XUI_SAVED_DOMAIN")" || {
+        log_warn "没有找到 $XUI_SAVED_DOMAIN 的 Caddy 证书，跳过 $kind。请检查解析和 80/443 端口后运行 okk 55。"
+        cert=""
+        failed=1
+        continue
+      }
+    fi
+    rc=0
+    out="$(XUI_TOKEN="$token" NODE_CERT="$cert" NODE_KEY="${cert%.crt}.key" \
+      python3 "$ROOT_DIR/modules/apps/xui-nodes.py" "http://127.0.0.1:${XUI_SAVED_PANEL_PORT}/${XUI_SAVED_PATH}" \
+      "$XUI_SAVED_DOMAIN" "$kind" "$port" "${REALITY_SNI:-www.microsoft.com}")" || rc=$?
+    if ((rc != 0)); then
+      if ((rc == 3)); then
+        log_warn "端口 $port 已被其他入站使用，跳过 $kind。"
+      else
+        log_warn "$kind 节点创建失败。"
+        failed=1
+      fi
+      continue
+    fi
+    port="${out%% *}"
+    link="${out#* }"
+    for proto in $protos; do
+      fw_allow "$port/$proto" xui
+      grep -qxF "$port/$proto" "$ports_file" 2>/dev/null || printf '%s/%s\n' "$port" "$proto" >>"$ports_file"
+    done
+    grep -qxF "SHARE_LINK=$link" "${CRED_FILE:-/root/okkk-credentials.txt}" 2>/dev/null ||
+      cred_save "xui-$kind" SHARE_LINK "$link"
+    log_info "节点 $kind 就绪（端口 $port）："
+    # 链接含密钥，只在终端直接显示，避免写进部署日志。
+    if [[ -t 1 ]]; then printf '%s\n' "$link"; else log_info "链接请用 okk 54 查看。"; fi
+  done
+  return "$failed"
 }
 
 mod_uninstall() {
@@ -240,6 +270,11 @@ mod_uninstall() {
   caddy_remove xui-panel || true
   systemctl disable --now x-ui 2>/dev/null || true
   fw_revoke "$reality_port/tcp" xui
+  local ports_file="${STATE_DIR:-/var/lib/okkk-deploy/state}/xui-nodes.ports" node_port
+  if [[ -r "$ports_file" ]]; then
+    while IFS= read -r node_port; do fw_revoke "$node_port" xui; done <"$ports_file"
+    rm -f "$ports_file"
+  fi
   state_set "$MOD_ID" removed
   log_warn "3x-ui 服务已停止；面板数据库、配置与入站数据保留在 /etc/x-ui 和 /usr/local/x-ui。"
 }

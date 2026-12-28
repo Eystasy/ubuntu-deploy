@@ -27,21 +27,46 @@ run() {
 }
 
 ask() {
-  local prompt="$1" default="${2:-}"
+  local prompt="$1" default="${2:-}" hint=""
   if [[ "${OKKK_YES:-0}" == 1 ]]; then
     printf '%s' "$default"
     return
   fi
+  [[ -z "$default" ]] || hint=" [回车=$default]"
   local answer=""
-  read -r -p "$prompt " answer || true
+  read -r -p "$prompt$hint " answer || true
   printf '%s' "${answer:-$default}"
 }
 
+# 普通 y/n 提问。第二个参数是回车时的默认值（y 或 n）。
+yesno() {
+  local prompt="$1" default="${2:-n}" answer="" hint="[y=是 / n=否，回车=否]"
+  [[ "$default" != y ]] || hint="[y=是 / n=否，回车=是]"
+  while true; do
+    answer=""
+    if ! read -r -p "$prompt $hint " answer && [[ -z "$answer" ]]; then
+      return 1 # 输入已关闭：按“否”处理
+    fi
+    case "${answer:-$default}" in
+      y | Y | yes | YES) return 0 ;;
+      n | N | no | NO) return 1 ;;
+      *) echo "请输入 y 或 n。" >&2 ;;
+    esac
+  done
+}
+
+# 确认型提问：--yes / 一键部署时自动通过。
 confirm() {
-  local prompt="$1" answer=""
-  if [[ "${OKKK_YES:-0}" == 1 ]]; then return 0; fi
-  read -r -p "$prompt [y/N] " answer || true
-  [[ "$answer" == "y" || "$answer" == "Y" || "$answer" == "yes" || "$answer" == "YES" ]]
+  [[ "${OKKK_YES:-0}" != 1 ]] || return 0
+  yesno "$@"
+}
+
+# 影响数据或远程连接的操作：必须完整输入 yes。
+confirm_danger() {
+  local answer=""
+  [[ "${OKKK_YES:-0}" != 1 ]] || return 0
+  read -r -p "$1（重要操作：完整输入 yes 确认，回车=取消） " answer || true
+  [[ "$answer" == yes || "$answer" == YES ]]
 }
 
 # 十进制整数范围校验：拒绝前导零被 Bash 算术当作八进制（如 08 报错、02053 变 1067）。

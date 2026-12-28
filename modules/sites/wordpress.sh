@@ -42,6 +42,7 @@ site_dns_preflight() {
     log_err "缺少 curl。"
     return 1
   }
+  dns_auto "$domain"
   resolved="$(dig +short A "$domain" | awk '/^[0-9.]+$/ {print}' | sort -u)"
   [[ -n "$resolved" ]] || {
     log_err "$domain 没有可用的 A 记录；请先配置 DNS。"
@@ -204,7 +205,7 @@ site_add() (
     log_warn "这将是第 $((site_count + 1)) 个站点：请观察 free -h，必要时调整 PHP_MAX_CHILDREN。"
   fi
   log_info "安装计划：WordPress 实例 $name；域名 $domain；独立数据库 wp_${name//-/_}；需要 PHP-FPM + MariaDB 与 Caddy；对外使用 80/tcp、443/tcp、443/udp。"
-  if [[ "${OKKK_DRY_RUN:-0}" != 1 ]]; then confirm "确认继续创建站点并按需安装缺失依赖？" || die "用户取消站点安装。"; fi
+  if [[ "${OKKK_DRY_RUN:-0}" != 1 ]]; then confirm "确认继续创建站点并按需安装缺失依赖？" y || die "用户取消站点安装。"; fi
   site_dns_preflight "$domain" "$skip_dns"
   [[ "$redirect" == 0 ]] || site_dns_preflight "${domain#www.}" "$skip_dns"
   site_ensure_runtime

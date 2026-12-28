@@ -41,7 +41,7 @@ site_add_typecho() (
     printf '[dry-run] download Typecho release over HTTPS; prepare %s; Caddy PHP site fragment; register; save database credentials (redacted)\n' "$directory"
     return 0
   fi
-  confirm "确认继续创建 Typecho 实例并按需安装缺失依赖？" || die "用户取消 Typecho 安装。"
+  confirm "确认继续创建 Typecho 实例并按需安装缺失依赖？" y || die "用户取消 Typecho 安装。"
   site_dns_preflight "$domain" "$skip_dns"
   site_ensure_runtime
   [[ -S /run/php/okkk-fpm.sock ]] || die "PHP-FPM socket 不存在。"

@@ -106,8 +106,8 @@ backup_restore() {
     printf '[dry-run] validate backup %s; create pre-restore safety snapshot; stop okkk Docker projects; restore database and filesystem; restart services\n' "$backup_dir"
     return 0
   }
-  read -r -p '恢复会覆盖当前数据库和备份中包含的系统文件。输入 RESTORE 确认：' answer
-  [[ "$answer" == RESTORE ]] || die '确认词不匹配，取消恢复。'
+  read -r -p '恢复会覆盖当前数据库和备份中包含的系统文件。完整输入 yes 确认（回车=取消）：' answer
+  [[ "$answer" == yes ]] || die '确认词不匹配，取消恢复。'
   log_warn "先创建当前状态保护快照：$safety"
   install -d -m 0700 "$safety"
   # shellcheck disable=SC2317

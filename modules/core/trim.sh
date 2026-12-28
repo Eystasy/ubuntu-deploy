@@ -27,7 +27,7 @@ mod_status() {
 }
 
 mod_install() {
-  local before after unit enabled active choice
+  local before after unit enabled active
   before="$(free -m | awk '$1 == "Mem:" {print $7}')"
   local -a selected=()
   for unit in "${TRIM_UNITS[@]}"; do
@@ -38,8 +38,7 @@ mod_install() {
     fi
     enabled="$(systemctl is-enabled "$unit" 2>/dev/null || true)"
     [[ "$enabled" == masked ]] && continue
-    choice="$(ask "停用并屏蔽 $unit？" "y")"
-    [[ "$choice" == y || "$choice" == Y ]] && selected+=("$unit")
+    if [[ "${OKKK_YES:-0}" == 1 ]] || yesno "停用并屏蔽 $unit？" y; then selected+=("$unit"); fi
   done
   if ((${#selected[@]} == 0)); then
     if [[ -s "$TRIM_STATE_FILE" ]]; then

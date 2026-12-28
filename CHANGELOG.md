@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- 首次运行引导配置；安装方式可选完整 / 不含 Docker / 自定义
+- 确认提示统一为 y/n 并标明回车默认值，危险操作需完整输入 yes
+- 查看凭据显示 Hysteria2 分享链接
+- WARP 内存守护
+- 3x-ui 自动创建 VMess 等节点
+
 ## [1.2.0] - 2026-12-26
 
 - 一键部署：`okk init` 向导 / `okk check` 预检 / `okk deploy` 按序执行，可重复运行，结束给出耗时与结果。
