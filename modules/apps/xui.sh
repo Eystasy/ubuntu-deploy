@@ -58,7 +58,7 @@ mod_install() {
     basic_user="${XUI_SAVED_BASIC_USER:-}"
     basic_pass="${XUI_SAVED_BASIC_PASS:-}"
   fi
-  [[ -n "$domain" ]] || domain="$(ask '3x-ui 面板域名' "${BASE_DOMAIN:+xui.$BASE_DOMAIN}")"
+  [[ -n "$domain" ]] || domain="$(ask '3x-ui 面板域名' "${BASE_DOMAIN:+ui.$BASE_DOMAIN}")"
   [[ "$domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] || die "请设置有效的 XUI_DOMAIN。"
   valid_int_range "$panel_port" 1024 65535 || die "XUI_PANEL_PORT 必须为 1024–65535。"
   panel_port=$((10#$panel_port))

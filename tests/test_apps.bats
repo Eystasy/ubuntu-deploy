@@ -67,3 +67,12 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"check.okkk.top"* && "$output" == *"state checkpage=installed"* ]]
 }
+
+@test "3x-ui and hysteria2 default to ui and hs subdomains" {
+  run env OKKK_CONFIG_FILE="$BATS_TEST_TMPDIR/config.env" bash "$ROOT/okk" --dry-run --yes --set BASE_DOMAIN=example.com deploy
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ui.example.com"* ]]
+  [[ "$output" == *"hs.example.com"* ]]
+  [[ "$output" != *"xui.example.com"* ]]
+  [[ "$output" != *"hy.example.com"* ]]
+}

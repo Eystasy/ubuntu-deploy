@@ -35,8 +35,8 @@ deploy_wizard() {
   [[ -z "${ADMIN_PASSWORD:-}" ]] || valid_preset_password "$ADMIN_PASSWORD" || die "密码不合规则，请重新运行向导。"
   _wiz WP_DOMAIN "WordPress 域名" "www.${BASE_DOMAIN:-}"
   _wiz TYPECHO_DOMAIN "Typecho 域名" "web.${BASE_DOMAIN:-}"
-  _wiz XUI_DOMAIN "3x-ui 面板域名" "xui.${BASE_DOMAIN:-}"
-  _wiz HY2_DOMAIN "Hysteria2 节点域名" "hy.${BASE_DOMAIN:-}"
+  _wiz XUI_DOMAIN "3x-ui 面板域名" "ui.${BASE_DOMAIN:-}"
+  _wiz HY2_DOMAIN "Hysteria2 节点域名" "hs.${BASE_DOMAIN:-}"
   _wiz DEPLOY_WARP "安装 WARP 分流 1/0" "1"
   _wiz DEPLOY_APPS "Docker 应用（逗号分隔，none 不装）" "nezha,kuma,vaultwarden,memos,linkding"
   _wiz DEPLOY_NEWAPI "安装 New API 1/0" "0"
@@ -212,7 +212,7 @@ dns_auto() {
 deploy_resolve() {
   local base="${BASE_DOMAIN:-}" app var
   [[ -n "$base" ]] || die "请先设置 BASE_DOMAIN（运行 okk 11 配置向导）。"
-  : "${WP_DOMAIN:=www.$base}" "${TYPECHO_DOMAIN:=web.$base}" "${XUI_DOMAIN:=xui.$base}" "${HY2_DOMAIN:=hy.$base}"
+  : "${WP_DOMAIN:=www.$base}" "${TYPECHO_DOMAIN:=web.$base}" "${XUI_DOMAIN:=ui.$base}" "${HY2_DOMAIN:=hs.$base}"
   : "${DEPLOY_SWAP:=1}" "${DEPLOY_TRIM:=1}" "${DEPLOY_WARP:=1}" "${DEPLOY_BACKUP:=1}"
   : "${DEPLOY_APPS:=nezha,kuma,vaultwarden,memos,linkding}"
   [[ "$XUI_DOMAIN" != - ]] || DEPLOY_XUI=0

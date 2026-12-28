@@ -152,7 +152,7 @@ mod_install() {
   HY2_HOP_END=$((10#$HY2_HOP_END))
   ((HY2_HOP_START <= HY2_HOP_END)) || die "HY2_HOP_START/HY2_HOP_END 范围无效。"
   ((HY2_PORT < HY2_HOP_START || HY2_PORT > HY2_HOP_END)) || die "HY2_PORT 不得落在端口跳跃范围内。"
-  [[ -n "$domain" ]] || domain="$(ask 'Hysteria2 节点域名' "${BASE_DOMAIN:+hy.$BASE_DOMAIN}")"
+  [[ -n "$domain" ]] || domain="$(ask 'Hysteria2 节点域名' "${BASE_DOMAIN:+hs.$BASE_DOMAIN}")"
   [[ "$domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] || die "请设置有效的 HY2_DOMAIN。"
   dns_auto "$domain"
   hy2_dns_preflight "$domain"
