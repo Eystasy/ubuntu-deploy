@@ -69,8 +69,10 @@ _wiz_required() { # KEY 提示 校验函数 [默认值]
 
 # 只读检查令牌能否看到该域名的区域。令牌走环境变量，不进命令行参数。
 cf_token_ok() {
-  CF_API_TOKEN="$1" python3 - "$2" <<'PY'
+  CF_API_TOKEN="$1" PYTHONPATH="$ROOT_DIR/lib" PYTHONDONTWRITEBYTECODE=1 python3 - "$2" <<'PY'
 import json, os, sys, urllib.request
+from netfallback import prefer_working_family
+prefer_working_family('api.cloudflare.com')
 parts = sys.argv[1].split('.')
 try:
     for i in range(len(parts) - 1):
@@ -258,8 +260,11 @@ deploy_domains() {
 deploy_cloudflare_dns() {
   local ip="$1"
   shift
-  CF_API_TOKEN="$CF_API_TOKEN" CF_DNS_OVERWRITE="${CF_DNS_OVERWRITE:-0}" python3 - "$ip" "$@" <<'PY'
+  CF_API_TOKEN="$CF_API_TOKEN" CF_DNS_OVERWRITE="${CF_DNS_OVERWRITE:-0}" \
+    PYTHONPATH="$ROOT_DIR/lib" PYTHONDONTWRITEBYTECODE=1 python3 - "$ip" "$@" <<'PY'
 import json, os, sys, urllib.request
+from netfallback import prefer_working_family
+prefer_working_family('api.cloudflare.com')
 ip, domains = sys.argv[1], sys.argv[2:]
 api = 'https://api.cloudflare.com/client/v4'
 head = {'Authorization': 'Bearer ' + os.environ['CF_API_TOKEN'], 'Content-Type': 'application/json'}
@@ -270,7 +275,8 @@ def call(path, body=None, method=None):
     if not out.get('success'):
         sys.exit('Cloudflare API: %s' % out.get('errors'))
     return out['result']
-for domain in domains:
+for number, domain in enumerate(domains, 1):
+    print('  [%d/%d] 检查 %s' % (number, len(domains), domain), flush=True)
     parts, zone = domain.split('.'), None
     for i in range(len(parts) - 1):
         found = call('/zones?name=' + '.'.join(parts[i:]))
