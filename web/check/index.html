@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>环境检测</title>
+<style>:root{color-scheme:dark;--bg:#080d18;--card:#111a2c;--line:#243250;--ink:#e9effc;--dim:#91a2c2;--acc:#6c96ff;--ok:#3fd196;--warn:#f0ac45;--bad:#ff6b80}
+:root[data-theme=light]{color-scheme:light;--bg:#edf1f7;--card:#fff;--line:#dbe2ec;--ink:#152033;--dim:#64748b;--acc:#2f6bff;--ok:#12865a;--warn:#b26b00;--bad:#d0334a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1080px;margin:auto;padding:28px 16px}
+.hero,.card,details{background:var(--card);border:1px solid var(--line);border-radius:14px}.hero{display:flex;gap:32px;align-items:center;flex-wrap:wrap;padding:28px;border-top:5px solid var(--band,var(--acc))}
+.ring{--p:0;--c:var(--acc);width:156px;height:156px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,var(--card) 84%,#0000 85%),conic-gradient(var(--c) calc(var(--p)*1%),var(--line) 0)}
+.ring b{font-size:46px;font-variant-numeric:tabular-nums}.hero>div:last-child{flex:1;min-width:240px}h1{margin:0;font-size:28px}p{margin:6px 0;color:var(--dim)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:14px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .35s}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0}.card{padding:14px 18px;min-height:112px;border-left:4px solid var(--line);position:relative;overflow:hidden}
+.card h2{margin:0;font-size:13px;color:var(--dim);display:flex;justify-content:space-between}.card strong{display:block;font-size:17px;margin-top:8px;overflow-wrap:anywhere}.card p{margin:2px 0 0;font-size:13px}
+.card.ok{border-left-color:var(--ok)}.card.warn{border-left-color:var(--warn)}.card.bad{border-left-color:var(--bad)}.ok h2 span{color:var(--ok)}.warn h2 span{color:var(--warn)}.bad h2 span{color:var(--bad)}
+.scan::after{content:"";position:absolute;bottom:0;left:-40%;width:40%;height:2px;background:var(--acc);animation:s 1.1s linear infinite}@keyframes s{to{left:100%}}
+@media(prefers-reduced-motion:reduce){.scan::after{animation:none;left:0;width:100%}.bar i{transition:none}}
+details{padding:14px 18px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}a{color:var(--acc);margin-right:16px}.top{display:flex;justify-content:flex-end;margin-bottom:12px}button{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:6px 16px;font:inherit;cursor:pointer}
+.tools{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}.tools a{margin:0;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--ink)}.tools a:hover,.tools a:focus-visible{border-color:var(--acc)}.tools small{display:block;color:var(--dim)}h3{margin:26px 0 10px;font-size:16px}
+@media(max-width:860px){.grid,.tools{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.grid,.tools{grid-template-columns:1fr}}</style>
+<main><div class="top"><button id="theme" type="button"></button></div><div class="hero"><div class="ring" id="ring"><b id="score">–</b></div><div><h1 id="title">正在检测浏览器…</h1><p id="summary">检查网站能看到的 IP、时区、语言和指纹信息。</p><p id="sub"></p><div class="bar"><i id="bar"></i></div></div></div>
+<div class="grid" id="grid"></div><details><summary>请求头与完整指纹</summary><pre id="raw"></pre></details>
+<h3>更多检测工具</h3><div class="tools"><a href="https://www.browserscan.net/" target="_blank" rel="noreferrer">BrowserScan<small>综合指纹评分</small></a><a href="http://nexscan.net/zh-CN" target="_blank" rel="noreferrer">指纹环境检测<small>NexScan 环境真实性</small></a><a href="http://nexscan.net/en/browser-checker" target="_blank" rel="noreferrer">内核检测<small>浏览器引擎特征</small></a><a href="http://nexscan.net/en/claude-checker" target="_blank" rel="noreferrer">Claude 检测<small>访问 Claude 的环境</small></a><a href="http://nexscan.net/en/cloudflare-checker" target="_blank" rel="noreferrer">Cloudflare 检测<small>人机验证环境</small></a><a href="http://nexscan.net/en/ua-parser" target="_blank" rel="noreferrer">UA 解析<small>解读 User-Agent</small></a><a href="http://nexscan.net/en/dns-leak" target="_blank" rel="noreferrer">DNS 泄露<small>域名解析走向</small></a><a href="http://nexscan.net/en/webrtc-leak" target="_blank" rel="noreferrer">WebRTC 泄露<small>是否暴露真实 IP</small></a><a href="https://browserleaks.com/ip" target="_blank" rel="noreferrer">IP 地址<small>归属地与请求头</small></a><a href="https://ipip0.net/" target="_blank" rel="noreferrer">IP 信誉<small>出口 IP 风险</small></a><a href="https://ckip.net/" target="_blank" rel="noreferrer">CKIP<small>IP 纯净度</small></a><a href="https://ip.skk.moe/" target="_blank" rel="noreferrer">分流与出口<small>不同站点的出口</small></a><a href="https://browserleaks.com/javascript" target="_blank" rel="noreferrer">JavaScript<small>脚本可读取的信息</small></a><a href="https://browserleaks.com/canvas" target="_blank" rel="noreferrer">Canvas 指纹<small>绘图特征</small></a><a href="https://browserleaks.com/webgl" target="_blank" rel="noreferrer">WebGL 报告<small>显卡与渲染信息</small></a><a href="https://browserleaks.com/fonts" target="_blank" rel="noreferrer">字体指纹<small>系统字体特征</small></a><a href="https://browserleaks.com/geo" target="_blank" rel="noreferrer">地理定位<small>定位接口与权限</small></a><a href="https://browserleaks.com/features" target="_blank" rel="noreferrer">功能特性<small>支持的网页接口</small></a><a href="https://browserleaks.com/tls" target="_blank" rel="noreferrer">TLS 检测<small>加密握手指纹</small></a><a href="https://browserleaks.com/proxy" target="_blank" rel="noreferrer">内容过滤<small>代理与拦截插件</small></a></div>
+<p>评分按本页的几项规则扣分，只反映一致性，不代表网站一定不会识别。IP 数据来自 ip-api.com，备用库：<a href="https://db-ip.com">IP Geolocation by DB-IP</a></p></main>
+<script>
+const theme=t=>{document.documentElement.dataset.theme=t;document.getElementById('theme').textContent=t==='dark'?'☀ 浅色':'🌙 深色';try{localStorage.theme=t}catch{}};
+let saved='dark';try{saved=localStorage.theme||'dark'}catch{}theme(saved);
+document.getElementById('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+const $=i=>document.getElementById(i),nav=navigator,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let env={};try{if(location.hash.length>1){sessionStorage.env=decodeURIComponent(location.hash.slice(1));history.replaceState(null,'',location.pathname)}env=JSON.parse(sessionStorage.env)}catch{}
+if(env.name){document.title=env.name;$('sub').textContent=`环境：${env.name}　分组：${env.group||'无'}　编号：${env.id}　代理：${env.proxy}　启动：${new Date(env.at).toLocaleString()}`;if(/^#[0-9a-f]{3,8}$/i.test(env.color))document.querySelector('.hero').style.setProperty('--band',env.color)}
+const safe=f=>{try{return f()||''}catch{return''}},tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+const gpu=()=>{const g=document.createElement('canvas').getContext('webgl'),e=g.getExtension('WEBGL_debug_renderer_info');return g.getParameter(e.UNMASKED_RENDERER_WEBGL)};
+const canvas=()=>{const c=document.createElement('canvas'),x=c.getContext('2d');x.font='18px Arial';x.fillStyle='#069';x.fillText('检测 EnvCheck 😀',4,28);let h=2166136261;for(const k of c.toDataURL())h=Math.imul(h^k.charCodeAt(0),16777619);return(h>>>0).toString(16)};
+const fonts=()=>{const x=document.createElement('canvas').getContext('2d'),w=f=>(x.font='72px '+f,x.measureText('mmmwwlli中文').width);return['Arial','Calibri','Segoe UI','Consolas','Microsoft YaHei','SimSun','PingFang SC','Menlo','Ubuntu'].filter(f=>['monospace','serif'].some(b=>w(`"${f}",${b}`)!==w(b)))};
+async function rtc(){const ips=new Set(),p=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});p.onicecandidate=e=>{if(e.candidate?.type==='srflx')ips.add(e.candidate.address)};p.createDataChannel('x');await p.setLocalDescription(await p.createOffer());await sleep(3000);p.close();return[...ips]}
+// 每项返回 [状态, 主值, 说明, 扣分]
+const res=(ok,v,good,bad,cost,level='bad')=>ok?['ok',v,good,0]:[level,v,bad,cost];
+const info=(v,d)=>['',v||'无法读取',d,0],unknown=['warn','无法判断','缺少数据，未扣分',0];
+const net=fetch('/api/info',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),leak=rtc().catch(()=>null);
+const items=[
+['出口 IP',n=>info(n.ip,[n.country,n.region,n.city,n.org].filter(Boolean).join(' · '))],
+['IP 类型',n=>n.hosting===undefined?unknown:res(!n.hosting,n.hosting?'机房 IP':'非机房 IP','未标记为机房','部分网站会对机房 IP 加强验证',10,'warn')],
+['时区',n=>{if(!n.country)return unknown;const norm=z=>new Intl.DateTimeFormat('en',{timeZone:z}).resolvedOptions().timeZone;let ok;if(n.timezone){const off=z=>new Date().toLocaleString('en-US',{timeZone:z});ok=off(n.timezone)===off(tz)}else{const l=new Intl.Locale('und-'+n.country),z=l.getTimeZones?l.getTimeZones():l.timeZones;ok=z.map(norm).includes(norm(tz))}return res(ok,tz,'与出口 IP 的时间一致',`出口 IP 时区是 ${n.timezone||n.country}，请修改环境时区`,20)}],
+['语言',n=>{const head=(n.headers?.['Accept-Language']||'').split(/[,;]/)[0];if(head&&head!==nav.language)return['bad',nav.language,`请求头是 ${head}，两者不一致`,15];if(!n.country)return unknown;return res(new Intl.Locale(nav.language).maximize().region===n.country,nav.language,'与出口地区匹配',`与出口地区 ${n.country} 不同`,10,'warn')}],
+['WebRTC',async n=>{const ips=await leak;if(!ips)return unknown;const other=ips.filter(i=>i!==n.ip);return res(!other.length,other.join(', ')||'未发现泄露',ips.length?'公网地址与出口一致':'没有拿到公网地址',`出现了与出口 ${n.ip} 不同的地址`,35)}],
+['浏览器版本',()=>{const v=nav.userAgent.match(/Chrome\/(\d+)/)?.[1];return res(v&&(!env.version||env.version.split('.')[0]===v)&&nav.userAgentData?.brands.some(b=>b.version===v),'Chrome '+v,'UA、Client Hints 与内核一致',`与内核 ${env.version||'信息'} 不一致`,15)}],
+['系统平台',()=>{const os=/Windows/.test(nav.userAgent)?'Win':/Mac OS/.test(nav.userAgent)?'Mac':'Linux';return res(nav.platform.startsWith(os),nav.platform,'与 UA 中的系统一致','与 UA 中的系统不一致',15)}],
+['自动化痕迹',()=>res(!nav.webdriver,nav.webdriver?'已暴露':'未发现','webdriver 标志为否','navigator.webdriver 为 true',30)],
+['显卡',()=>{const g=safe(gpu);return g?res(!/SwiftShader|llvmpipe/i.test(g),g,'硬件渲染','软件渲染，常见于虚拟机',10,'warn'):unknown}],
+['字体与硬件',()=>info(`${nav.hardwareConcurrency} 核 · ${screen.width}×${screen.height}`,safe(()=>fonts().join('、')))],
+['Canvas 指纹',()=>info(safe(canvas),'绘图结果的哈希，可用于区分设备')],
+['Cookie 与存储',()=>info(`Cookie ${nav.cookieEnabled?'开启':'关闭'} · DNT ${nav.doNotTrack==='1'?'开启':'关闭'}`,safe(()=>localStorage&&indexedDB&&'本地存储可用'))]];
+const cards=items.map(([t])=>{const c=document.createElement('div');c.className='card scan';c.innerHTML='<h2></h2><strong>检测中…</strong><p></p>';c.firstChild.textContent=t;$('grid').append(c);return c});
+(async()=>{const data=await net,n=data||{};let score=100,issues=0;
+for(let i=0;i<items.length;i++){let r;try{r=await items[i][1](n)}catch{r=unknown}
+const[s,v,d,cost]=r,c=cards[i],tag=document.createElement('span');c.className='card '+s;tag.textContent=cost?`扣 ${cost} 分`:s==='ok'?'通过':s?'待确认':'仅展示';c.firstChild.append(tag);c.children[1].textContent=v;c.children[2].textContent=d;
+score-=cost;if(cost)issues++;$('bar').style.width=(i+1)/items.length*100+'%';await sleep(220)}
+$('raw').textContent=JSON.stringify({headers:n.headers,ua:nav.userAgent,languages:nav.languages,canvas:safe(canvas),memory:nav.deviceMemory,source:n.source},null,2);
+if(!data){$('title').textContent='网络检测失败';$('summary').textContent='接口没有响应，无法评分。刷新页面重试。';return}
+score=Math.max(0,score);const color=`var(--${score>=85?'ok':score>=60?'warn':'bad'})`;$('ring').style.setProperty('--c',color);
+for(let p=0;p<=score;p+=2){$('score').textContent=p;$('ring').style.setProperty('--p',p);await sleep(12)}$('score').textContent=score;$('ring').style.setProperty('--p',score);
+$('title').textContent=score>=85?'环境状态良好':score>=60?'有几项需要调整':'存在明显不一致';$('summary').textContent=issues?`${issues} 项被扣分，详情见下方卡片。`:'已检查的项目没有发现问题。'})();
+</script></html>

@@ -43,6 +43,8 @@ deploy_wizard() {
   _wiz NEWAPI_DOMAIN "New API 域名" "api.${BASE_DOMAIN:-}"
   _wiz DEPLOY_NOTES "安装 Notes 备忘录 1/0" "0"
   _wiz NOTES_DOMAIN "Notes 域名" "ns.${BASE_DOMAIN:-}"
+  _wiz DEPLOY_CHECKPAGE "安装环境检测页 1/0" "0"
+  _wiz CHECKPAGE_DOMAIN "检测页域名" "check.${BASE_DOMAIN:-}"
   _wiz CF_API_TOKEN "Cloudflare API Token（可自动添加解析）" "" secret
   log_info "已保存到 $CONFIG_FILE（权限 600）。可用 okk 13 检查，okk 14 安装。"
 }
@@ -112,7 +114,7 @@ deploy_guided() {
 deploy_welcome() {
   local choice
   while true; do
-    printf '\n========== 欢迎使用 Ubuntu 一键部署和维护系统 ==========\n'
+    printf '\n'
     printf '第一步：创建环境配置\n'
     printf '  1) 引导式创建（推荐：域名、邮箱、Cloudflare API Token）\n'
     printf '  2) 手动创建（逐项填写，域名和邮箱必填）\n'
@@ -153,6 +155,11 @@ deploy_install_menu() {
     esac
     deploy_ask_optional DEPLOY_NEWAPI "同时安装 New API（需要 Docker）？"
     deploy_ask_optional DEPLOY_NOTES "同时安装 Notes 备忘录？"
+    deploy_ask_optional DEPLOY_CHECKPAGE "同时安装环境检测页？"
+    if [[ "${DEPLOY_CHECKPAGE:-0}" == 1 && -t 0 && "${OKKK_YES:-0}" != 1 ]]; then
+      _wiz_required CHECKPAGE_DOMAIN "检测页域名" valid_domain "check.${BASE_DOMAIN:-okkk.top}" || return 0
+      export CHECKPAGE_DOMAIN
+    fi
     deploy_run "" || log_warn "安装未全部完成。"
     return 0
   done
@@ -225,6 +232,10 @@ deploy_resolve() {
   if [[ "$DEPLOY_NOTES" == 1 ]]; then : "${NOTES_DOMAIN:=ns.$base}"; fi
   [[ "${NEWAPI_DOMAIN:-}" != - ]] || DEPLOY_NEWAPI=0
   [[ "${NOTES_DOMAIN:-}" != - ]] || DEPLOY_NOTES=0
+  : "${DEPLOY_CHECKPAGE:=0}"
+  if [[ "$DEPLOY_CHECKPAGE" == 1 ]]; then : "${CHECKPAGE_DOMAIN:=check.$base}"; fi
+  [[ "${CHECKPAGE_DOMAIN:-}" != - ]] || DEPLOY_CHECKPAGE=0
+  export CHECKPAGE_DOMAIN
   export WP_DOMAIN TYPECHO_DOMAIN XUI_DOMAIN HY2_DOMAIN NEWAPI_DOMAIN NOTES_DOMAIN
 }
 
@@ -240,6 +251,7 @@ deploy_domains() {
   done
   [[ "${DEPLOY_NEWAPI:-0}" != 1 ]] || printf '%s\n' "$NEWAPI_DOMAIN"
   [[ "${DEPLOY_NOTES:-0}" != 1 ]] || printf '%s\n' "$NOTES_DOMAIN"
+  [[ "${DEPLOY_CHECKPAGE:-0}" != 1 ]] || printf '%s\n' "$CHECKPAGE_DOMAIN"
 }
 
 # 用 Cloudflare API 添加缺失的 A 记录（DNS only）。已有记录默认不改，CF_DNS_OVERWRITE=1 才改指向。
@@ -423,6 +435,7 @@ deploy_run() {
   fi
   [[ "$DEPLOY_NEWAPI" != 1 ]] || deploy_step "New API $NEWAPI_DOMAIN" newapi run_module newapi
   [[ "$DEPLOY_NOTES" != 1 ]] || deploy_step "Notes $NOTES_DOMAIN" notes run_module notes
+  [[ "$DEPLOY_CHECKPAGE" != 1 ]] || deploy_step "环境检测页 $CHECKPAGE_DOMAIN" checkpage run_module checkpage
   [[ "$DEPLOY_BACKUP" != 1 ]] || deploy_step "每日备份任务" backup run_module backup
   [[ -z "${BARK_KEY:-}" ]] || deploy_step "Bark 通知" bark run_module bark
 

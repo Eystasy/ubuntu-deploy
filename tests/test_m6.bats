@@ -9,10 +9,10 @@ setup() {
   : > "$OKKK_CONFIG_FILE"
 }
 
-@test "version command identifies v1.3.0" {
+@test "version command identifies v1.4.0" {
   run bash "$BATS_TEST_DIRNAME/../okk" version
   [ "$status" -eq 0 ]
-  [ "$output" = "okkk-deploy 1.3.0" ]
+  [ "$output" = "okkk-deploy 1.4.0" ]
 }
 
 @test "help includes version command and safe uninstall guidance" {

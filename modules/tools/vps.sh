@@ -243,7 +243,7 @@ RESTORE_PATHS=(
   root/okkk-credentials.txt root/cert root/.acme.sh
 )
 SERVICES=(mariadb php8.3-fpm docker caddy hysteria-server x-ui warp-svc notes envcheck fcc
-  nezha-agent nezha-agent-03d98bb fail2ban cron okkk-warp-guard.timer)
+  nezha-agent nezha-agent-03d98bb okkk-check fail2ban cron okkk-warp-guard.timer)
 
 do_restore() (
   set -Eeuo pipefail
@@ -373,7 +373,7 @@ PY
     [[ $p == opt/okkk-deploy && -f $D/opt/okkk-deploy/okk ]] && continue
     put "$p"
   done
-  for u in "$s"/etc/systemd/system/{x-ui,envcheck,hysteria-server,hysteria-server@,notes,fcc,nezha-agent*}.service "$s"/etc/systemd/system/x-ui.service.d "$s"/etc/systemd/system/warp-svc.service.d "$s"/etc/systemd/system/okkk-warp-guard.{service,timer}; do
+  for u in "$s"/etc/systemd/system/{x-ui,envcheck,hysteria-server,hysteria-server@,notes,fcc,nezha-agent*}.service "$s"/etc/systemd/system/x-ui.service.d "$s"/etc/systemd/system/warp-svc.service.d "$s"/etc/systemd/system/okkk-warp-guard.{service,timer} "$s"/etc/systemd/system/okkk-check.service; do
     put "${u#"$s"/}"
   done
   for pair in notes.db:var/lib/notes/db.sqlite x-ui.db:etc/x-ui/x-ui.db; do

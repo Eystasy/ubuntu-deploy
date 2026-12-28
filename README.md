@@ -1,6 +1,6 @@
 # ubuntu-deploy
 
-面向小内存 VPS 的模块化 Bash 部署工具。当前版本 **v1.3.0**：包含服务器初始化、WordPress/Typecho 多站点、代理服务、五个独立 Docker 应用、可选的 New API 与 Notes，以及备份、恢复、SSH 加固和 Bark 运维工具。
+面向小内存 VPS 的模块化 Bash 部署工具。当前版本 **v1.4.0**：包含服务器初始化、WordPress/Typecho 多站点、代理服务、五个独立 Docker 应用、可选的 New API 与 Notes，以及备份、恢复、SSH 加固和 Bark 运维工具。
 
 ## 一键启动
 
@@ -15,7 +15,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Eystasy/ubuntu-deploy/main/ins
 节点默认创建 Reality 与 VMess+WS+TLS，`okk 55` 可添加 VLESS+WS+TLS、Trojan、Shadowsocks 2022。
 WARP 自带内存守护（`WARP_MEM_LIMIT_MB`，默认 300）；已安装 WARP 的机器执行 `okk update warp` 补装。
 
-## 快速部署（v1.3.0）
+## 快速部署（v1.4.0）
 
 1. 电脑上复制 `config.env.example` 为 `okkk.env`，至少填 `BASE_DOMAIN`、`ACME_EMAIL`，按需填 `ADMIN_USER`、`ADMIN_PASSWORD`、`CF_API_TOKEN`。
 2. 域名 A 记录指向新服务器（填了 `CF_API_TOKEN` 可自动添加）。
@@ -130,6 +130,18 @@ okk 69      # Notes，默认 ns.<主域名>（等价于 okk install notes）
 已经用两个仓库自带脚本装过的机器：直接执行 `okk 68` / `okk 69` 即可接管。Notes 沿用原数据库和账号；New API 从 `/opt/new-api` 复制数据（原目录保留，确认无误后自行删除）。原 Caddy 片段改名为 `*.pre-okkk`，旧的 `newapi` / `notes` 快捷命令停用。手动用官方 docker-compose（PostgreSQL）部署的实例不会自动迁移。
 
 构建 Notes 网页端较吃内存，小内存机器请先配置 Swap（`okk 21`）。
+
+## 环境检测页（可选）
+
+```bash
+okk 46      # 或 okk install checkpage
+```
+
+确认或改写域名（默认 `check.<主域名>`），之后自动添加解析、配置 Caddy 并申请证书。页面在 `web/check/index.html`，改完执行 `okk update checkpage`。接口 `/api/info` 由 `okkk-check` 服务提供（127.0.0.1:8790），向 ip-api.com 查询访问者 IP，失败时改用 db-ip.com；不记录访问日志。一键部署时设置 `DEPLOY_CHECKPAGE=1`。
+
+## Swap 大小
+
+默认总量为内存（向上取整到整 G）的 2 倍，最大 8G，受磁盘剩余空间限制，结果总是偶数：1G 内存为 2G，2G 内存为 4G。已有的 Swap 计入总量，只补差额，并写入 `/etc/fstab` 开机启用。设置 `SWAP_SIZE_GB` 可指定其他值。
 
 ## M4 Docker 应用
 
@@ -247,7 +259,7 @@ okk version
 okk --help
 ```
 
-- 当前版本：`1.3.0`。
+- 当前版本：`1.4.0`。
 - 官方基准：Ubuntu 24.04、systemd、Bash 5、root；其他系统不属于 v1 的已验证支持范围。
 - 不提供“一键卸载整台服务器”。基础依赖可能被多个模块共享，相关卸载命令会拒绝执行或提示人工处理。
 - 本项目不会自动改 SSH 端口；SSH 加固必须先验证独立密钥会话。
@@ -269,12 +281,12 @@ okk --help
 发布 ZIP 与 SHA-256 文件应来自同一源码提交。下载后执行：
 
 ```bash
-sha256sum -c okkk-deploy-v1.3.0.zip.sha256
+sha256sum -c okkk-deploy-v1.4.0.zip.sha256
 ```
 
-仓库维护者在最终提交并创建标签后，可运行 `scripts/build-release.sh v1.3.0` 生成干净源码 ZIP 和校验文件；脚本要求 Git 工作区干净，并从标签内容构建。
+仓库维护者在最终提交并创建标签后，可运行 `scripts/build-release.sh v1.4.0` 生成干净源码 ZIP 和校验文件；脚本要求 Git 工作区干净，并从标签内容构建。
 
-Git 标签 `v1.3.0` 应指向发布提交；不要把 `/etc/okkk-deploy/config.env`、`.env`、凭据、备份、SSH 私钥或运行状态文件提交到仓库。
+Git 标签 `v1.4.0` 应指向发布提交；不要把 `/etc/okkk-deploy/config.env`、`.env`、凭据、备份、SSH 私钥或运行状态文件提交到仓库。
 
 ### 验收文档
 

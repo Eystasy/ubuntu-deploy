@@ -47,3 +47,23 @@ setup() {
   [ "$status" -ne 0 ]
   [ "$(cat "$BATS_TEST_TMPDIR/notes.caddy")" = old ]
 }
+
+@test "swap total is even and counts the existing 1G swap" {
+  run bash -c 'cd "$1"; source lib/common.sh; source lib/state.sh; source modules/core/swap.sh
+    OKKK_DRY_RUN=1; OKKK_YES=1
+    _swap_active_bytes() { echo $((1073741824 - 4096)); }
+    for spec in "2000000 3G" "1000000 1G"; do
+      set -- $spec
+      awk() { if [[ "$*" == */proc/meminfo* ]]; then echo "$KB"; else command awk "$@"; fi; }
+      df() { printf "h\nx 0 0 20000000\n"; }
+      KB=$1
+      out="$(mod_install 2>&1)"; [[ "$out" == *"fallocate -l $2 "* ]] || { echo "bad $spec: $out"; exit 1; }
+    done' _ "$ROOT"
+  [ "$status" -eq 0 ]
+}
+
+@test "check page installs on the check subdomain" {
+  run bash "$ROOT/okk" --dry-run --yes --set BASE_DOMAIN=okkk.top 46
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"check.okkk.top"* && "$output" == *"state checkpage=installed"* ]]
+}

@@ -20,22 +20,30 @@ _swap_active_bytes() {
 }
 
 _swap_target_gb() {
-  local ram_kb disk_kb target disk_gb
+  local ram_kb disk_kb ram_gb target disk_gb
   ram_kb="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
   disk_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
-  target=$(((ram_kb * 2 + 1048575) / 1048576))
+  # 内存向上取整到整 G 再乘 2，总量总是偶数：1G→2G，2G→4G，4G→8G。
+  ram_gb=$(((ram_kb + 1048575) / 1048576))
+  target=$((ram_gb * 2))
   ((target > 8)) && target=8
-  disk_gb=$((disk_kb / 1048576 / 5))
+  # 磁盘上限：已有 Swap + 剩余空间的 20%，向下取偶数。
+  disk_gb=$((($(_swap_active_bytes) / 1024 + disk_kb / 5 + 524288) / 1048576))
+  disk_gb=$((disk_gb / 2 * 2))
   ((disk_gb < target)) && target="$disk_gb"
-  ((target < 1)) && target=1
+  ((target < 2)) && target=2
   printf '%s\n' "$target"
 }
 
+_swap_size_text() { # MiB -> 3G / 3584M
+  if (($1 % 1024 == 0)); then printf '%sG' $(($1 / 1024)); else printf '%sM' "$1"; fi
+}
+
 _swap_create_file() {
-  local file="$1" gb="$2" fs_type="$3"
-  if [[ "$fs_type" == btrfs || "$fs_type" == zfs ]] || ! fallocate -l "${gb}G" "$file" 2>/dev/null; then
+  local file="$1" mb="$2" fs_type="$3"
+  if [[ "$fs_type" == btrfs || "$fs_type" == zfs ]] || ! fallocate -l "$(_swap_size_text "$mb")" "$file" 2>/dev/null; then
     rm -f "$file"
-    dd if=/dev/zero of="$file" bs=1M count=$((gb * 1024)) status=progress || return 1
+    dd if=/dev/zero of="$file" bs=1M count="$mb" status=progress || return 1
   fi
   chmod 0600 "$file" || return 1
   mkswap "$file" || return 1
@@ -55,11 +63,27 @@ _swap_fstab_entries() {
   }
 }
 
+# 系统自带的 Swap 文件若没写进 fstab，重启后会丢，总量就对不上了：单独登记，卸载时不会删它。
+_swap_persist_existing() {
+  local fstab="${SWAP_FSTAB:-/etc/fstab}" file type content=""
+  command -v swapon >/dev/null 2>&1 || return 0
+  while read -r file type _; do
+    [[ "$type" == file && -f "$file" ]] || continue
+    awk -v f="$file" '$1 == f && $3 == "swap" {found = 1} END {exit !found}' "$fstab" 2>/dev/null && continue
+    content+="${content:+$'\n'}$file none swap sw 0 0"
+  done < <(swapon --show --noheadings --raw 2>/dev/null || true)
+  [[ -n "$content" ]] || return 0
+  log_info "现有 Swap 未设置开机启用，写入 $fstab。"
+  # 保留此前登记过的条目。
+  content="$(awk '$0 == "# BEGIN okkk:swap-existing" {inside = 1; next} $0 == "# END okkk:swap-existing" {inside = 0} inside' "$fstab" 2>/dev/null)"$'\n'"$content"
+  block_write "$fstab" swap-existing "${content#$'\n'}"
+}
+
 mod_installed() { (($(_swap_active_bytes) > 0)); }
 mod_status() { swapon --show 2>/dev/null || log_info "无活动 Swap 或 swapon 不可用。"; }
 
 mod_install() {
-  local target_gb active_bytes target_bytes needed_gb swap_file fs_type sysctl_file fstab_content existing_block candidate
+  local target_gb active_bytes active_mb target_bytes needed_mb needed swap_file fs_type sysctl_file fstab_content existing_block candidate
   target_gb="${SWAP_SIZE_GB:-$(_swap_target_gb)}"
   if ! valid_int_range "$target_gb" 1 8; then
     log_err "SWAP_SIZE_GB 必须为 1–8 的整数。"
@@ -70,14 +94,21 @@ mod_install() {
   active_bytes="$(_swap_active_bytes)"
   # Swap 文件可用大小比名义值略小，留 64MiB 容差，避免已有 4G 时误判不足再追加。
   if ((active_bytes + 67108864 >= target_bytes)); then
-    log_info "现有 Swap 约 $((active_bytes / 1073741824))G 已达到目标 ${target_gb}G，跳过。"
+    active_mb=$(((active_bytes + 524288) / 1048576))
+    log_info "现有 Swap 约 $(((active_mb + 512) / 1024))G 已达到目标 ${target_gb}G，跳过。"
+    if ((((active_mb + 512) / 1024) % 2)); then
+      log_info "当前总量是奇数；如是旧版脚本所建，可执行 okk uninstall swap 后再执行 okk 21 重建。"
+    fi
+    [[ "$OKKK_DRY_RUN" == 1 ]] || _swap_persist_existing
     state_set swap installed
     return 0
   fi
-  needed_gb=$(((target_bytes - active_bytes + 1073741823) / 1073741824))
-  ((needed_gb < 1)) && needed_gb=1
+  # 按 MiB 四舍五入现有容量：1G 的 Swap 实际少 4KB，不能因此多建 1G。
+  active_mb=$(((active_bytes + 524288) / 1048576))
+  needed_mb=$((target_gb * 1024 - active_mb))
+  needed="$(_swap_size_text "$needed_mb")"
   if ((active_bytes > 0)); then
-    log_warn "检测到现有 Swap 约 $((active_bytes / 1073741824))G，小于目标 ${target_gb}G；将追加 ${needed_gb}G。"
+    log_warn "检测到现有 Swap 约 $(_swap_size_text "$active_mb")，小于目标 ${target_gb}G；将追加 ${needed}。"
     confirm "追加一个独立 Swap 文件（不会覆盖现有 Swap）？" y || {
       log_info "按要求跳过 Swap 扩容。"
       return 0
@@ -96,14 +127,14 @@ mod_install() {
   fi
   fs_type="$(findmnt -n -o FSTYPE / 2>/dev/null || true)"
   if [[ "$OKKK_DRY_RUN" == 1 ]]; then
-    log_info "目标 Swap: ${target_gb}G；本次创建: ${needed_gb}G ($swap_file)；文件系统: ${fs_type:-unknown}"
-    run fallocate -l "${needed_gb}G" "$swap_file"
+    log_info "目标 Swap: ${target_gb}G；本次创建: ${needed} ($swap_file)；文件系统: ${fs_type:-unknown}"
+    run fallocate -l "$needed" "$swap_file"
     run chmod 0600 "$swap_file"
     run mkswap "$swap_file"
     run swapon "$swap_file"
   else
     # 在 || / if 中调用时 set -e 失效，所以每步显式返回并清理半成品。
-    if ! _swap_create_file "$swap_file" "$needed_gb" "$fs_type"; then
+    if ! _swap_create_file "$swap_file" "$needed_mb" "$fs_type"; then
       rm -f "$swap_file"
       log_err "创建 Swap 失败，已删除半成品文件。"
       return 1
@@ -124,6 +155,7 @@ mod_install() {
   fi
   fstab_content="$(_swap_fstab_entries /etc/fstab "$swap_file")"
   block_write /etc/fstab swap "$fstab_content"
+  [[ "$OKKK_DRY_RUN" == 1 ]] || _swap_persist_existing
   run sysctl --system || log_warn "部分内核参数在此机器上无法应用。"
   if [[ "$OKKK_DRY_RUN" == 0 ]]; then
     swapon --show

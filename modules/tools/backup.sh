@@ -73,7 +73,7 @@ backup_run() {
     systemctl stop notes
     notes_stopped=1
   fi
-  for path in etc/okkk-deploy etc/caddy etc/php etc/mysql etc/docker etc/fail2ban etc/x-ui etc/hysteria etc/ssh/sshd_config etc/ssh/sshd_config.d etc/ufw etc/cron.d usr/local/bin/okk usr/local/x-ui opt/okkk-deploy opt/okkk/apps opt/notes var/lib/notes etc/systemd/system/notes.service var/www var/lib/caddy var/lib/okkk-deploy/state var/lib/okkk-deploy/trash var/lib/okkk-deploy/backup/ssh-hardening; do
+  for path in etc/okkk-deploy etc/caddy etc/php etc/mysql etc/docker etc/fail2ban etc/x-ui etc/hysteria etc/ssh/sshd_config etc/ssh/sshd_config.d etc/ufw etc/cron.d usr/local/bin/okk usr/local/x-ui opt/okkk-deploy opt/okkk/apps opt/notes var/lib/notes etc/systemd/system/notes.service etc/systemd/system/okkk-check.service var/www var/lib/caddy var/lib/okkk-deploy/state var/lib/okkk-deploy/trash var/lib/okkk-deploy/backup/ssh-hardening; do
     [[ -e "/$path" ]] && paths+=("$path")
   done
   if ((${#paths[@]})); then tar --numeric-owner -czpf "$dest/filesystem.tar.gz" -C / "${paths[@]}"; fi
@@ -127,7 +127,7 @@ backup_restore() {
   local notes_stopped=0
   trap restore_resume EXIT
   if command -v mariadb-dump >/dev/null 2>&1; then mariadb-dump --protocol=socket --all-databases --single-transaction | gzip -1 >"$safety/mariadb-all.sql.gz"; fi
-  for path in etc/okkk-deploy etc/caddy etc/php etc/mysql etc/docker etc/fail2ban etc/x-ui etc/hysteria etc/ssh/sshd_config etc/ssh/sshd_config.d etc/ufw etc/cron.d usr/local/bin/okk usr/local/x-ui opt/okkk-deploy opt/okkk/apps opt/notes var/lib/notes etc/systemd/system/notes.service var/www var/lib/caddy var/lib/okkk-deploy/state var/lib/okkk-deploy/trash var/lib/okkk-deploy/backup/ssh-hardening; do [[ -e "/$path" ]] && restore_paths+=("$path"); done
+  for path in etc/okkk-deploy etc/caddy etc/php etc/mysql etc/docker etc/fail2ban etc/x-ui etc/hysteria etc/ssh/sshd_config etc/ssh/sshd_config.d etc/ufw etc/cron.d usr/local/bin/okk usr/local/x-ui opt/okkk-deploy opt/okkk/apps opt/notes var/lib/notes etc/systemd/system/notes.service etc/systemd/system/okkk-check.service var/www var/lib/caddy var/lib/okkk-deploy/state var/lib/okkk-deploy/trash var/lib/okkk-deploy/backup/ssh-hardening; do [[ -e "/$path" ]] && restore_paths+=("$path"); done
   ((${#restore_paths[@]})) && tar --numeric-owner -czpf "$safety/filesystem.tar.gz" -C / "${restore_paths[@]}"
   crontab -l >"$safety/root.crontab" 2>/dev/null || true
   if command -v docker >/dev/null 2>&1; then
