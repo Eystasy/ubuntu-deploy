@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 默认子域名调整：3x-ui 面板由 xui 改为 ui，Hysteria2 节点由 hy 改为 hs。已按旧默认值部署的机器，请在 config.env 中显式填写 XUI_DOMAIN、HY2_DOMAIN。
+
 ## [1.4.0] - 2026-12-28
 
 - 新增 OKKK 大字横幅。
