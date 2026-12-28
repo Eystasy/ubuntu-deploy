@@ -150,7 +150,7 @@ fi
 ln -sfn "$INSTALL_DIR/okk" "$BIN_LINK"
 ln -sfn "$INSTALL_DIR/okk" /usr/local/bin/okkk
 chmod 0755 "$INSTALL_DIR/okk"
-echo "okkk-deploy v1.2.0 已安装。之后可随时运行: okk（或 okkk）"
+echo "okkk-deploy v1.3.0 已安装。之后可随时运行: okk（或 okkk）"
 if ((DEPLOY)); then
   exec "$BIN_LINK" deploy
 fi

@@ -1,6 +1,6 @@
 # ubuntu-deploy
 
-面向小内存 VPS 的模块化 Bash 部署工具。当前版本 **v1.2.0**：包含服务器初始化、WordPress/Typecho 多站点、代理服务、五个独立 Docker 应用，以及备份、恢复、SSH 加固和 Bark 运维工具。
+面向小内存 VPS 的模块化 Bash 部署工具。当前版本 **v1.3.0**：包含服务器初始化、WordPress/Typecho 多站点、代理服务、五个独立 Docker 应用、可选的 New API 与 Notes，以及备份、恢复、SSH 加固和 Bark 运维工具。
 
 ## 一键启动
 
@@ -15,7 +15,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/Eystasy/ubuntu-deploy/main/ins
 节点默认创建 Reality 与 VMess+WS+TLS，`okk 55` 可添加 VLESS+WS+TLS、Trojan、Shadowsocks 2022。
 WARP 自带内存守护（`WARP_MEM_LIMIT_MB`，默认 300）；已安装 WARP 的机器执行 `okk update warp` 补装。
 
-## 快速部署（v1.2.0）
+## 快速部署（v1.3.0）
 
 1. 电脑上复制 `config.env.example` 为 `okkk.env`，至少填 `BASE_DOMAIN`、`ACME_EMAIL`，按需填 `ADMIN_USER`、`ADMIN_PASSWORD`、`CF_API_TOKEN`。
 2. 域名 A 记录指向新服务器（填了 `CF_API_TOKEN` 可自动添加）。
@@ -107,6 +107,29 @@ okk ports
 - 安装 3x-ui 前先设置 `XUI_DOMAIN`，并确认 A 记录已解析到 VPS；3x-ui 安装器本身为上游交互流程；`XUI_PANEL_PORT`、`XUI_REALITY_PORT` 可自定义，`XUI_INSTALL_REF` 可固定到已审核的 tag/commit。Hysteria2 的 `HY2_PORT`、`HY2_HOP_START`、`HY2_HOP_END` 可自定义；需设置 `HY2_DOMAIN`，节点域名应为 DNS only 并解析到本机公网 IPv4。
 
 实机步骤见 [M3 验收清单](docs/M3-acceptance.md)。端口跳跃、Reality 节点连通、Docker daemon 与重启持久性必须在快照后的 Ubuntu 24.04 VPS 验证。
+
+## New API 与 Notes（可选）
+
+```bash
+okk 68      # New API，默认 api.<主域名>（等价于 okk install newapi）
+okk 69      # Notes，默认 ns.<主域名>（等价于 okk install notes）
+```
+
+还没有配置过时，会询问域名和 Cloudflare API Token（控制台 → My Profile → API Tokens → 模板 “Edit zone DNS”，不是 Global API Key），随后自动添加解析、安装并申请证书。账号用 `okk creds newapi` / `okk creds notes` 查看。
+
+随一键部署安装：在交互菜单里回答 y，或在 `/etc/okkk-deploy/config.env` 设置 `DEPLOY_NEWAPI=1`、`DEPLOY_NOTES=1`。
+
+| 项目 | New API | Notes |
+| --- | --- | --- |
+| 运行方式 | Docker（镜像取自 Eystasy/new-api 的 Release，仅 x86_64） | systemd `notes`，Node.js 22+，本机构建 |
+| 监听 | 127.0.0.1:3000 | 127.0.0.1:1234 |
+| 数据 | `/opt/okkk/apps/newapi/data` | `/var/lib/notes/db.sqlite` |
+| 更新 | `okk update newapi` | `okk update notes` |
+| 卸载 | `okk uninstall newapi`（保留数据） | `okk uninstall notes`（保留数据） |
+
+已经用两个仓库自带脚本装过的机器：直接执行 `okk 68` / `okk 69` 即可接管。Notes 沿用原数据库和账号；New API 从 `/opt/new-api` 复制数据（原目录保留，确认无误后自行删除）。原 Caddy 片段改名为 `*.pre-okkk`，旧的 `newapi` / `notes` 快捷命令停用。手动用官方 docker-compose（PostgreSQL）部署的实例不会自动迁移。
+
+构建 Notes 网页端较吃内存，小内存机器请先配置 Swap（`okk 21`）。
 
 ## M4 Docker 应用
 
@@ -224,7 +247,7 @@ okk version
 okk --help
 ```
 
-- 当前版本：`1.2.0`。
+- 当前版本：`1.3.0`。
 - 官方基准：Ubuntu 24.04、systemd、Bash 5、root；其他系统不属于 v1 的已验证支持范围。
 - 不提供“一键卸载整台服务器”。基础依赖可能被多个模块共享，相关卸载命令会拒绝执行或提示人工处理。
 - 本项目不会自动改 SSH 端口；SSH 加固必须先验证独立密钥会话。
@@ -246,12 +269,12 @@ okk --help
 发布 ZIP 与 SHA-256 文件应来自同一源码提交。下载后执行：
 
 ```bash
-sha256sum -c okkk-deploy-v1.2.0.zip.sha256
+sha256sum -c okkk-deploy-v1.3.0.zip.sha256
 ```
 
-仓库维护者在最终提交并创建标签后，可运行 `scripts/build-release.sh v1.2.0` 生成干净源码 ZIP 和校验文件；脚本要求 Git 工作区干净，并从标签内容构建。
+仓库维护者在最终提交并创建标签后，可运行 `scripts/build-release.sh v1.3.0` 生成干净源码 ZIP 和校验文件；脚本要求 Git 工作区干净，并从标签内容构建。
 
-Git 标签 `v1.2.0` 应指向发布提交；不要把 `/etc/okkk-deploy/config.env`、`.env`、凭据、备份、SSH 私钥或运行状态文件提交到仓库。
+Git 标签 `v1.3.0` 应指向发布提交；不要把 `/etc/okkk-deploy/config.env`、`.env`、凭据、备份、SSH 私钥或运行状态文件提交到仓库。
 
 ### 验收文档
 

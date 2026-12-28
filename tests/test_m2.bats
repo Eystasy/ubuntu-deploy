@@ -59,7 +59,7 @@ setup() {
   ln -s "$ROOT/okk" "$BATS_TEST_TMPDIR/okk"
   run "$BATS_TEST_TMPDIR/okk" --help
   [ "$status" -eq 0 ]
-  [[ "$output" == *"okk - okkk-deploy 管理命令（v1.2.0）"* ]]
+  [[ "$output" == *"okk - okkk-deploy 管理命令（v1.3.0）"* ]]
 }
 
 @test "WordPress and MariaDB passwords are not passed as process arguments" {

@@ -31,6 +31,16 @@ mod_install() {
     log_err "Caddy 模块仅支持 apt 系统。"
     return 1
   }
+  # 带 Cloudflare 插件的 Caddy 会被 apt-mark hold；保留它，只补防火墙和状态。
+  if [[ "$OKKK_DRY_RUN" != 1 ]] && command -v caddy >/dev/null 2>&1 && apt-mark showhold | grep -qx caddy; then
+    log_info "检测到已锁定版本的 Caddy，沿用现有程序和主配置。"
+    systemctl enable --now caddy
+    fw_allow 80/tcp caddy
+    fw_allow 443/tcp caddy
+    fw_allow 443/udp caddy
+    state_set caddy installed
+    return 0
+  fi
   apt_update
   run apt-get install -y debian-keyring debian-archive-keyring apt-transport-https curl gnupg
   if [[ "$OKKK_DRY_RUN" == 1 ]]; then

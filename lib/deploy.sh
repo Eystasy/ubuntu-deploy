@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 
 declare -A DEPLOY_APP_PREFIX=([nezha]=up [kuma]=kuma [vaultwarden]=vault [memos]=memo [linkding]=link)
+# 可选应用：不随任何安装档位默认安装，用 DEPLOY_NEWAPI / DEPLOY_NOTES 开启。
 
 deploy_init_config() {
   [[ -f "$CONFIG_FILE" ]] || install -D -m 0600 "$ROOT_DIR/config.env.example" "$CONFIG_FILE"
@@ -38,6 +39,10 @@ deploy_wizard() {
   _wiz HY2_DOMAIN "Hysteria2 节点域名" "hy.${BASE_DOMAIN:-}"
   _wiz DEPLOY_WARP "安装 WARP 分流 1/0" "1"
   _wiz DEPLOY_APPS "Docker 应用（逗号分隔，none 不装）" "nezha,kuma,vaultwarden,memos,linkding"
+  _wiz DEPLOY_NEWAPI "安装 New API 1/0" "0"
+  _wiz NEWAPI_DOMAIN "New API 域名" "api.${BASE_DOMAIN:-}"
+  _wiz DEPLOY_NOTES "安装 Notes 备忘录 1/0" "0"
+  _wiz NOTES_DOMAIN "Notes 域名" "ns.${BASE_DOMAIN:-}"
   _wiz CF_API_TOKEN "Cloudflare API Token（可自动添加解析）" "" secret
   log_info "已保存到 $CONFIG_FILE（权限 600）。可用 okk 13 检查，okk 14 安装。"
 }
@@ -146,9 +151,21 @@ deploy_install_menu() {
         continue
         ;;
     esac
+    deploy_ask_optional DEPLOY_NEWAPI "同时安装 New API（需要 Docker）？"
+    deploy_ask_optional DEPLOY_NOTES "同时安装 Notes 备忘录？"
     deploy_run "" || log_warn "安装未全部完成。"
     return 0
   done
+}
+
+deploy_ask_optional() { # KEY 提示
+  [[ -t 0 && "${OKKK_YES:-0}" != 1 ]] || return 0
+  local value=0 default=n
+  [[ "${!1:-0}" != 1 ]] || default=y
+  if yesno "$2" "$default"; then value=1; fi
+  cfg_set "$1" "$value"
+  printf -v "$1" '%s' "$value"
+  export "${1?}"
 }
 
 deploy_set_profile() {
@@ -203,7 +220,12 @@ deploy_resolve() {
     [[ -n "${!var:-}" ]] || printf -v "$var" '%s' "${DEPLOY_APP_PREFIX[$app]}.$base"
     export "${var?}"
   done
-  export WP_DOMAIN TYPECHO_DOMAIN XUI_DOMAIN HY2_DOMAIN
+  : "${DEPLOY_NEWAPI:=0}" "${DEPLOY_NOTES:=0}"
+  if [[ "$DEPLOY_NEWAPI" == 1 ]]; then : "${NEWAPI_DOMAIN:=api.$base}"; fi
+  if [[ "$DEPLOY_NOTES" == 1 ]]; then : "${NOTES_DOMAIN:=ns.$base}"; fi
+  [[ "${NEWAPI_DOMAIN:-}" != - ]] || DEPLOY_NEWAPI=0
+  [[ "${NOTES_DOMAIN:-}" != - ]] || DEPLOY_NOTES=0
+  export WP_DOMAIN TYPECHO_DOMAIN XUI_DOMAIN HY2_DOMAIN NEWAPI_DOMAIN NOTES_DOMAIN
 }
 
 deploy_domains() {
@@ -216,6 +238,8 @@ deploy_domains() {
     var="${app^^}_DOMAIN"
     printf '%s\n' "${!var}"
   done
+  [[ "${DEPLOY_NEWAPI:-0}" != 1 ]] || printf '%s\n' "$NEWAPI_DOMAIN"
+  [[ "${DEPLOY_NOTES:-0}" != 1 ]] || printf '%s\n' "$NOTES_DOMAIN"
 }
 
 # 用 Cloudflare API 添加缺失的 A 记录（DNS only）。已有记录默认不改，CF_DNS_OVERWRITE=1 才改指向。
@@ -397,6 +421,8 @@ deploy_run() {
     deploy_step "预拉取应用镜像" - deploy_pull_images
     for app in $DEPLOY_APPS; do deploy_step "$app" "$app" run_module "$app"; done
   fi
+  [[ "$DEPLOY_NEWAPI" != 1 ]] || deploy_step "New API $NEWAPI_DOMAIN" newapi run_module newapi
+  [[ "$DEPLOY_NOTES" != 1 ]] || deploy_step "Notes $NOTES_DOMAIN" notes run_module notes
   [[ "$DEPLOY_BACKUP" != 1 ]] || deploy_step "每日备份任务" backup run_module backup
   [[ -z "${BARK_KEY:-}" ]] || deploy_step "Bark 通知" bark run_module bark
 
@@ -435,7 +461,7 @@ deploy_report() {
   printf '\n账号密码：okk 93    节点链接：okk 54\n云服务商安全组请放行：\n'
   show_ports
   printf '仍需手动：\n'
-  printf '  1. Vaultwarden 注册账号后执行 okk 67 关闭注册（注册前任何人都能注册）\n'
+  printf '  1. Vaultwarden 注册账号后执行 okk vaultwarden signups off（注册前任何人都能注册）\n'
   printf '  2. Uptime Kuma 首次打开时创建管理员（首个访问者即管理员，请尽快）\n'
   printf '  3. 哪吒 Agent 需要在面板里复制安装命令\n'
   printf '  4. 确认密钥能登录后，执行 okk 74 加固 SSH\n'

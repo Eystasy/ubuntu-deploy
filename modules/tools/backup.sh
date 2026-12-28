@@ -38,11 +38,13 @@ backup_run() {
   fi
   install -d -m 0700 "$dest"
   tmp="$(mktemp -d)"
+  local notes_stopped=0
   # shellcheck disable=SC2317,SC2329
   backup_cleanup() {
     local rc=$? p
     trap - EXIT
     for p in "${stopped[@]}"; do docker start "$p" >/dev/null 2>&1 || true; done
+    ((!notes_stopped)) || systemctl start notes || true
     rm -rf "$tmp"
     if ((rc != 0)) && [[ -n "${BARK_KEY:-}" ]]; then
       # shellcheck disable=SC1090
@@ -66,7 +68,12 @@ backup_run() {
       stopped+=("$id")
     done
   done
-  for path in etc/okkk-deploy etc/caddy etc/php etc/mysql etc/docker etc/fail2ban etc/x-ui etc/hysteria etc/ssh/sshd_config etc/ssh/sshd_config.d etc/ufw etc/cron.d usr/local/bin/okk usr/local/x-ui opt/okkk-deploy opt/okkk/apps var/www var/lib/caddy var/lib/okkk-deploy/state var/lib/okkk-deploy/trash var/lib/okkk-deploy/backup/ssh-hardening; do
+  # SQLite 需停服务后再打包，避免拿到写到一半的库。
+  if systemctl is-active --quiet notes 2>/dev/null; then
+    systemctl stop notes
+    notes_stopped=1
+  fi
+  for path in etc/okkk-deploy etc/caddy etc/php etc/mysql etc/docker etc/fail2ban etc/x-ui etc/hysteria etc/ssh/sshd_config etc/ssh/sshd_config.d etc/ufw etc/cron.d usr/local/bin/okk usr/local/x-ui opt/okkk-deploy opt/okkk/apps opt/notes var/lib/notes etc/systemd/system/notes.service var/www var/lib/caddy var/lib/okkk-deploy/state var/lib/okkk-deploy/trash var/lib/okkk-deploy/backup/ssh-hardening; do
     [[ -e "/$path" ]] && paths+=("$path")
   done
   if ((${#paths[@]})); then tar --numeric-owner -czpf "$dest/filesystem.tar.gz" -C / "${paths[@]}"; fi
@@ -76,6 +83,8 @@ backup_run() {
   chmod 0600 "$dest"/*
   for project in "${stopped[@]}"; do docker start "$project" >/dev/null; done
   stopped=()
+  ((!notes_stopped)) || systemctl start notes
+  notes_stopped=0
   rm -rf "$tmp"
   trap - EXIT
   # 只清理形如时间戳的备份目录，不碰 BACKUP_ROOT 里的其他目录。
@@ -111,10 +120,14 @@ backup_restore() {
   log_warn "先创建当前状态保护快照：$safety"
   install -d -m 0700 "$safety"
   # shellcheck disable=SC2317
-  restore_resume() { if ((${#restore_ids[@]})) && command -v docker >/dev/null 2>&1; then docker start "${restore_ids[@]}" >/dev/null 2>&1 || true; fi; }
+  restore_resume() {
+    ((!notes_stopped)) || systemctl start notes || true
+    if ((${#restore_ids[@]})) && command -v docker >/dev/null 2>&1; then docker start "${restore_ids[@]}" >/dev/null 2>&1 || true; fi
+  }
+  local notes_stopped=0
   trap restore_resume EXIT
   if command -v mariadb-dump >/dev/null 2>&1; then mariadb-dump --protocol=socket --all-databases --single-transaction | gzip -1 >"$safety/mariadb-all.sql.gz"; fi
-  for path in etc/okkk-deploy etc/caddy etc/php etc/mysql etc/docker etc/fail2ban etc/x-ui etc/hysteria etc/ssh/sshd_config etc/ssh/sshd_config.d etc/ufw etc/cron.d usr/local/bin/okk usr/local/x-ui opt/okkk-deploy opt/okkk/apps var/www var/lib/caddy var/lib/okkk-deploy/state var/lib/okkk-deploy/trash var/lib/okkk-deploy/backup/ssh-hardening; do [[ -e "/$path" ]] && restore_paths+=("$path"); done
+  for path in etc/okkk-deploy etc/caddy etc/php etc/mysql etc/docker etc/fail2ban etc/x-ui etc/hysteria etc/ssh/sshd_config etc/ssh/sshd_config.d etc/ufw etc/cron.d usr/local/bin/okk usr/local/x-ui opt/okkk-deploy opt/okkk/apps opt/notes var/lib/notes etc/systemd/system/notes.service var/www var/lib/caddy var/lib/okkk-deploy/state var/lib/okkk-deploy/trash var/lib/okkk-deploy/backup/ssh-hardening; do [[ -e "/$path" ]] && restore_paths+=("$path"); done
   ((${#restore_paths[@]})) && tar --numeric-owner -czpf "$safety/filesystem.tar.gz" -C / "${restore_paths[@]}"
   crontab -l >"$safety/root.crontab" 2>/dev/null || true
   if command -v docker >/dev/null 2>&1; then
@@ -126,10 +139,18 @@ backup_restore() {
     ((${#restore_ids[@]})) && docker stop "${restore_ids[@]}" >/dev/null
   fi
   [[ ! -f "$backup_dir/mariadb-all.sql.gz" ]] || { gzip -dc "$backup_dir/mariadb-all.sql.gz" | mariadb --protocol=socket; }
+  if [[ -f "$backup_dir/filesystem.tar.gz" ]] && tar -tzf "$backup_dir/filesystem.tar.gz" | grep -x 'var/lib/notes/db.sqlite' >/dev/null; then
+    if systemctl is-active --quiet notes 2>/dev/null; then
+      systemctl stop notes
+      notes_stopped=1
+    fi
+    rm -f /var/lib/notes/db.sqlite-wal /var/lib/notes/db.sqlite-shm
+  fi
   [[ ! -f "$backup_dir/filesystem.tar.gz" ]] || tar --numeric-owner -xzpf "$backup_dir/filesystem.tar.gz" -C /
   [[ ! -f "$backup_dir/root.crontab" ]] || crontab "$backup_dir/root.crontab"
   restore_resume
   restore_ids=()
+  notes_stopped=0
   trap - EXIT
   systemctl restart mariadb 2>/dev/null || true
   if command -v php >/dev/null 2>&1; then

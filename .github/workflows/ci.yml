@@ -48,7 +48,7 @@ jobs:
           test -s LICENSE
           test -s CHANGELOG.md
           test -s docs/M6-acceptance.md
-          test "$(bash okk version)" = "okkk-deploy 1.2.0"
+          test "$(bash okk version)" = "okkk-deploy 1.3.0"
       - name: Installer dry-run
         run: sudo bash install.sh --dry-run
       - name: Module dry-runs
@@ -56,7 +56,7 @@ jobs:
           for module in swap trim base caddy php-mariadb docker; do
             bash okk --dry-run --yes install "$module"
           done
-          for module in nezha kuma vaultwarden memos linkding backup ssh-hardening bark; do
+          for module in nezha kuma vaultwarden memos linkding newapi notes backup ssh-hardening bark; do
             BASE_DOMAIN=ci.example.com bash okk --dry-run --yes install "$module"
           done
           HY2_DOMAIN=hs.example.com bash okk --dry-run --yes install hysteria2

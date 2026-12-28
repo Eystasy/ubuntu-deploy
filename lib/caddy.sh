@@ -25,7 +25,8 @@ caddy_add() {
     printf '[dry-run] caddy fragment %s -> %s; validate; reload\n' "$name" "$target"
     return 0
   fi
-  if ! grep -Fq "import $CADDY_CONF_DIR/*.caddy" "$CADDY_MAIN_FILE"; then
+  if ! grep -Fq "import $CADDY_CONF_DIR/*.caddy" "$CADDY_MAIN_FILE" &&
+    ! { [[ "$CADDY_CONF_DIR" == "$(dirname "$CADDY_MAIN_FILE")/conf.d" ]] && grep -Eq '^[[:space:]]*import[[:space:]]+conf\.d/\*(\.caddy)?[[:space:]]*$' "$CADDY_MAIN_FILE"; }; then
     log_err "主 Caddyfile 缺少 import $CADDY_CONF_DIR/*.caddy；为避免站点片段未生效，已停止。"
     return 1
   fi

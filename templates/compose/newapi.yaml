@@ -1,0 +1,17 @@
+# managed by okkk-deploy
+name: okkk-newapi
+services:
+  newapi:
+    # 镜像来自 Eystasy/new-api 的 Release（docker load），不从镜像仓库拉取。
+    image: okkk-newapi:latest
+    pull_policy: never
+    container_name: okkk-newapi
+    restart: unless-stopped
+    stop_grace_period: 1m
+    mem_limit: 512m
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:3000:3000"
