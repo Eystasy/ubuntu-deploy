@@ -27,7 +27,7 @@ deploy_wizard() {
   [[ "$EUID" -eq 0 || "$CONFIG_FILE" != /etc/* ]] || die "请用 root 运行。"
   deploy_init_config
   log_info "按回车使用提示里的默认值。域名填 - 表示不安装该项。"
-  _wiz_required BASE_DOMAIN "主域名（必填，如 example.com）" valid_domain || return 1
+  _wiz_required BASE_DOMAIN "主域名（必填，如 example.com）" valid_domain okkk.top || return 1
   _wiz_required ACME_EMAIL "邮箱（必填，证书与后台账号）" valid_email "admin@$BASE_DOMAIN" || return 1
   _wiz ADMIN_USER "统一管理员用户名" "admin"
   _wiz ADMIN_PASSWORD "统一管理员密码（8 位以上）" "" secret
@@ -82,7 +82,7 @@ PY
 deploy_guided() {
   local token=""
   deploy_init_config
-  _wiz_required BASE_DOMAIN "1/3 主域名（如 example.com）" valid_domain || return 1
+  _wiz_required BASE_DOMAIN "1/3 主域名（如 example.com）" valid_domain okkk.top || return 1
   _wiz_required ACME_EMAIL "2/3 邮箱" valid_email "admin@$BASE_DOMAIN" || return 1
   printf '3/3 Cloudflare API Token：填写后自动添加域名解析。\n'
   printf '    获取：Cloudflare 控制台 → My Profile → API Tokens → Create Token → 模板 “Edit zone DNS”。\n'
