@@ -12,7 +12,7 @@ MENU_ITEMS=(
   "61:哪吒面板" "62:Uptime Kuma" "63:Vaultwarden" "64:Memos" "65:linkding" "66:安装以上全部" "67:Vaultwarden 注册开关" "68:New API（api 子域名）" "69:Notes 备忘录（ns 子域名）"
   "71:安装每日备份任务" "72:立即备份（本机）" "73:从本机备份目录恢复" "74:SSH 密钥登录加固" "75:回滚 SSH 加固" "76:Bark 通知"
   "81:一键检测" "82:一键备份（整机迁移包）" "83:一键清理" "84:查看失败的服务" "85:查看容器" "86:查看磁盘" "87:查看服务日志" "88:一键还原" "89:重启服务"
-  "91:模块状态" "92:健康检查" "93:查看凭据" "94:应放行的端口" "95:更新全部应用" "96:更新单个模块" "97:卸载模块"
+  "91:模块状态" "92:健康检查" "93:查看凭据" "94:应放行的端口" "95:更新全部应用" "96:更新单个模块" "97:卸载模块" "98:流量统计（今日 / 本月）"
 )
 MENU_MODULES=(swap trim base caddy php-mariadb docker xui hysteria2 warp nezha kuma vaultwarden memos linkding newapi notes magpie checkpage backup ssh-hardening bark)
 
@@ -210,6 +210,7 @@ menu_action() {
     92) okk_sub doctor ;;
     93) creds_view "" ;;
     94) show_ports ;;
+    98) show_traffic ;;
     95) okk_sub update ;;
     96 | 97)
       name="$(menu_pick "${MENU_MODULES[@]}")" || return 0
@@ -217,6 +218,15 @@ menu_action() {
       ;;
     *) log_warn "无效编号：$1" ;;
   esac
+}
+
+show_traffic() {
+  if ! command -v vnstat >/dev/null 2>&1; then
+    log_warn "未安装 vnstat，请先运行 okk 23。"
+    return 1
+  fi
+  vnstat -d 7
+  vnstat -m 6
 }
 
 # 系统维护：对应《VPS 维护手册》。检测/备份/清理/还原由 modules/tools/vps.sh 完成。
