@@ -108,6 +108,21 @@ okk ports
 
 实机步骤见 [M3 验收清单](docs/M3-acceptance.md)。端口跳跃、Reality 节点连通、Docker daemon 与重启持久性必须在快照后的 Ubuntu 24.04 VPS 验证。
 
+## magpie AI 网关（可选）
+
+```bash
+okk 56      # 默认 ai.<主域名>（等价于 okk install magpie）
+```
+
+随一键部署安装：交互菜单里回答 y，或在 `/etc/okkk-deploy/config.env` 设置 `DEPLOY_MAGPIE=1`。
+
+- 访问链接、接口地址和网关密钥：`okk creds magpie`（不要发给别人）。
+- 接口地址 `https://ai.<主域名>/v1`，以网关密钥作为 API Key。
+- 数据在 `/opt/okkk/apps/magpie/data`，随每日备份打包（备份时容器短暂停止）。
+- 更新 `okk update magpie`（失败换回旧镜像）；卸载 `okk uninstall magpie`（保留数据）。
+- 用过 magpie 仓库 `deploy/install.sh` 的机器：直接执行 `okk 56` 接管，数据复制过来，原目录保留。单独安装时沿用旧域名；随一键部署安装时，请在配置里填 `MAGPIE_DOMAIN=旧域名`。
+- 内存上限 512m；1G 机器不建议和全部应用同时安装。
+
 ## New API 与 Notes（可选）
 
 ```bash

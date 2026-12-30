@@ -56,7 +56,7 @@ jobs:
           for module in swap trim base caddy php-mariadb docker; do
             bash okk --dry-run --yes install "$module"
           done
-          for module in nezha kuma vaultwarden memos linkding newapi notes checkpage backup ssh-hardening bark; do
+          for module in nezha kuma vaultwarden memos linkding newapi notes magpie checkpage backup ssh-hardening bark; do
             BASE_DOMAIN=ci.example.com bash okk --dry-run --yes install "$module"
           done
           HY2_DOMAIN=hs.example.com bash okk --dry-run --yes install hysteria2

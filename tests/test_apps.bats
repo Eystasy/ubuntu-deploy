@@ -76,3 +76,17 @@ setup() {
   [[ "$output" != *"xui.example.com"* ]]
   [[ "$output" != *"hy.example.com"* ]]
 }
+
+@test "magpie is optional, uses ai subdomain and keeps data" {
+  run bash "$ROOT/okk" --dry-run --yes --set BASE_DOMAIN=okkk.top 56
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Caddy reverse_proxy ai.okkk.top -> 127.0.0.1:3430"* ]]
+  run bash "$ROOT/okk" --dry-run --yes --set BASE_DOMAIN=example.com deploy
+  [[ "$output" != *"===== magpie"* ]]
+  run bash "$ROOT/okk" --dry-run --yes --set BASE_DOMAIN=example.com --set INSTALL_PROFILE=nodocker \
+    --set DEPLOY_MAGPIE=1 deploy
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"===== magpie ai.example.com"* && "$output" != *失败* ]]
+  run bash "$ROOT/okk" --dry-run --yes uninstall magpie
+  [[ "$output" == *"preserve $APP_ROOT/magpie"* ]]
+}

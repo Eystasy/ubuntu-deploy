@@ -8,13 +8,13 @@ MENU_ITEMS=(
   "21:Swap" "22:服务器精简" "23:基础环境" "24:依次执行 21→22→23"
   "31:PHP-FPM + MariaDB" "32:Caddy" "33:Docker"
   "41:添加 WordPress" "42:添加 Typecho" "43:站点列表" "44:下线站点（保留数据）" "45:重新上线站点" "46:环境检测页（check 子域名）"
-  "51:3x-ui 面板 + 默认节点（Reality / VMess）" "52:Hysteria2" "53:WARP（本地代理）" "54:查看节点链接与账号" "55:添加节点（VMess / VLESS / Trojan / SS2022）"
+  "51:3x-ui 面板 + 默认节点（Reality / VMess）" "52:Hysteria2" "53:WARP（本地代理）" "54:查看节点链接与账号" "55:添加节点（VMess / VLESS / Trojan / SS2022）" "56:magpie AI 网关（ai 子域名）"
   "61:哪吒面板" "62:Uptime Kuma" "63:Vaultwarden" "64:Memos" "65:linkding" "66:安装以上全部" "67:Vaultwarden 注册开关" "68:New API（api 子域名）" "69:Notes 备忘录（ns 子域名）"
   "71:安装每日备份任务" "72:立即备份（本机）" "73:从本机备份目录恢复" "74:SSH 密钥登录加固" "75:回滚 SSH 加固" "76:Bark 通知"
   "81:一键检测" "82:一键备份（整机迁移包）" "83:一键清理" "84:查看失败的服务" "85:查看容器" "86:查看磁盘" "87:查看服务日志" "88:一键还原" "89:重启服务"
   "91:模块状态" "92:健康检查" "93:查看凭据" "94:应放行的端口" "95:更新全部应用" "96:更新单个模块" "97:卸载模块"
 )
-MENU_MODULES=(swap trim base caddy php-mariadb docker xui hysteria2 warp nezha kuma vaultwarden memos linkding newapi notes checkpage backup ssh-hardening bark)
+MENU_MODULES=(swap trim base caddy php-mariadb docker xui hysteria2 warp nezha kuma vaultwarden memos linkding newapi notes magpie checkpage backup ssh-hardening bark)
 
 # 大字横幅。
 show_banner() {
@@ -185,6 +185,7 @@ menu_action() {
       name="$(ask "公开注册 on=开启 / off=关闭" "off")"
       okk_sub vaultwarden signups "$name"
       ;;
+    56) run_module magpie ;;
     68) run_module newapi ;;
     69) run_module notes ;;
     71) run_module backup ;;

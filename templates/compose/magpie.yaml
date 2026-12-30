@@ -1,0 +1,24 @@
+# managed by okkk-deploy
+name: okkk-magpie
+services:
+  magpie:
+    # 由 okk 拉取 MAGPIE_IMAGE 后打上本地标签，更新失败时可换回旧镜像。
+    image: okkk-magpie:latest
+    pull_policy: never
+    container_name: okkk-magpie
+    restart: unless-stopped
+    mem_limit: 512m
+    command: ["web", "--addr", "0.0.0.0:3430", "--no-open"]
+    env_file:
+      - .env
+    environment:
+      # 网页端口上的 /v1 等接口依赖它：经反向代理时凭网关密钥放行，否则一律拒绝。
+      MAGPIE_ADDR: 0.0.0.0:3425
+    volumes:
+      - ./data:/config
+    ports:
+      - "127.0.0.1:3430:3430"
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"

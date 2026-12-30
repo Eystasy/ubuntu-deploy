@@ -408,6 +408,9 @@ PY
   if [[ -f $D/opt/okkk/apps/newapi/compose.yaml ]] && ! docker image inspect okkk-newapi:latest >/dev/null 2>&1; then
     "$D/usr/local/bin/okk" update newapi || failed+=(newapi-image)
   fi
+  if [[ -f $D/opt/okkk/apps/magpie/compose.yaml ]] && ! docker image inspect okkk-magpie:latest >/dev/null 2>&1; then
+    "$D/usr/local/bin/okk" update magpie || failed+=(magpie-image)
+  fi
   for c in "$D"/opt/okkk/apps/*/compose.yaml; do
     d=$(dirname "$c")
     docker compose --project-name "okkk-${d##*/}" --project-directory "$d" -f "$c" up -d || failed+=("${d##*/}")

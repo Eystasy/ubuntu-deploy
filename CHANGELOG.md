@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 新增可选应用 magpie AI 网关（`okk 56`，ai 子域名），可接管其自带脚本装过的实例。
 - 修复 IPv6 不通的服务器上 Cloudflare 解析检查长时间无响应：3 秒连不上即改用 IPv4（`CF_IPV6_TIMEOUT` 可调），并显示每个域名的处理进度。
 - 默认子域名调整：3x-ui 面板由 xui 改为 ui，Hysteria2 节点由 hy 改为 hs。已按旧默认值部署的机器，请在 config.env 中显式填写 XUI_DOMAIN、HY2_DOMAIN。
 
