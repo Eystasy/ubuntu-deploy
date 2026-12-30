@@ -47,7 +47,7 @@ okk - okkk-deploy 管理命令（v1.4.0）
   okk check                   部署前检查（配置、DNS）
   okk deploy [配置文件]       一键部署，可重复运行
   okk maintain detect|backup|clean|restore  系统维护
-  okk install <模块> [--set KEY=VAL]  安装 swap|trim|base|caddy|php-mariadb|docker|xui|hysteria2|warp|nezha|kuma|vaultwarden|memos|linkding|newapi|notes|magpie|checkpage|backup|ssh-hardening|bark
+  okk install <模块> [--set KEY=VAL]  安装 swap|trim|base|caddy|php-mariadb|docker|xui|hysteria2|warp|nezha|kuma|vaultwarden|memos|linkding|newapi|notes|magpie|checkpage|backup|ssh-hardening|bark|vnstat
   okk status [模块]           查看模块状态
   okk creds [模块]            查看凭据与分享链接（仅 root）
   okk nodes [类型...]         添加节点：reality vmess vless-ws trojan ss2022
@@ -287,7 +287,7 @@ run_module_inner() {
   docker) file="$ROOT_DIR/modules/runtime/docker.sh" ;;
   xui) file="$ROOT_DIR/modules/apps/xui.sh" ;;
   hysteria2) file="$ROOT_DIR/modules/apps/hysteria2.sh" ;;
-  nezha | kuma | vaultwarden | memos | linkding | newapi | notes | magpie | checkpage) file="$ROOT_DIR/modules/apps/$module.sh" ;;
+  nezha | kuma | vaultwarden | memos | linkding | newapi | notes | magpie | checkpage | vnstat) file="$ROOT_DIR/modules/apps/$module.sh" ;;
   warp) file="$ROOT_DIR/modules/apps/warp.sh" ;;
   backup | ssh-hardening | bark) file="$ROOT_DIR/modules/tools/$module.sh" ;;
   *) die "未实现模块：$module" ;;
@@ -349,7 +349,7 @@ show_status() {
         [[ "${EUID}" -eq 0 ]] || die "站点状态需要 root 权限。"
         registry_site_list | awk -v t="$module" 'NR==1 || $2==t'
         ;;
-      swap | trim | base | caddy | php-mariadb | docker | xui | hysteria2 | warp | nezha | kuma | vaultwarden | memos | linkding | newapi | notes | magpie | checkpage | backup | ssh-hardening | bark) run_module "$module" status ;;
+      swap | trim | base | caddy | php-mariadb | docker | xui | hysteria2 | warp | nezha | kuma | vaultwarden | memos | linkding | newapi | notes | magpie | checkpage | backup | ssh-hardening | bark | vnstat) run_module "$module" status ;;
       *) state_get "$module" ;;
     esac
   else
@@ -359,7 +359,7 @@ show_status() {
       [[ -e "$f" ]] || continue
       printf '%-20s %s\n' "$(basename "$f" .state)" "$(cat "$f")"
     done
-    for module in swap trim base caddy php-mariadb docker xui hysteria2 warp nezha kuma vaultwarden memos linkding newapi notes magpie checkpage backup ssh-hardening bark; do
+    for module in swap trim base caddy php-mariadb docker xui hysteria2 warp nezha kuma vaultwarden memos linkding newapi notes magpie checkpage backup ssh-hardening bark vnstat; do
       [[ -f "$STATE_DIR/$module.state" ]] || printf '%-20s %s\n' "$module" "not-installed"
     done
   fi
@@ -464,7 +464,7 @@ site_dispatch() {
 
 dispatch() {
   # okk 14 / okk 8 8 / okk 88：直接按菜单编号执行。
-  if [[ "${1:-}" =~ ^[0-9]{1,2}$ ]]; then
+  if [[ "${1:-}" =~ ^([0-9]{1,2}|610)$ ]]; then
     menu_code "$(printf '%s' "$@")"
     return
   fi

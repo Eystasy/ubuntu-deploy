@@ -10,7 +10,7 @@ MOD_DEPS=()
 MOD_MEM_MB=0
 MOD_PORTS=""
 MOD_MULTI=0
-BASE_PACKAGES=(curl wget nano unzip tar gnupg ca-certificates lsb-release ufw fail2ban sqlite3 htop dnsutils openssl cron nftables vnstat)
+BASE_PACKAGES=(curl wget nano unzip tar gnupg ca-certificates lsb-release ufw fail2ban sqlite3 htop dnsutils openssl cron nftables)
 
 # 输出所有 SSH 端口（每行一个）：配置值、实际监听值、当前会话端口。漏一个都可能锁死。
 _base_ssh_ports() {
@@ -130,9 +130,6 @@ FAIL2BAN
     printf 'port = %s\n' "$ssh_port" >>/etc/fail2ban/jail.d/99-okkk-sshd.local
     chmod 0644 /etc/fail2ban/jail.d/99-okkk-sshd.local
   fi
-  # 流量统计守护进程；从安装时刻起记录。
-  run systemctl enable --now vnstat
-
   run systemctl enable fail2ban
   # 包安装时服务已启动，必须 restart 才会读到新 jail 配置。
   run systemctl restart fail2ban

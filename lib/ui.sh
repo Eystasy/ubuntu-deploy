@@ -9,12 +9,12 @@ MENU_ITEMS=(
   "31:PHP-FPM + MariaDB" "32:Caddy" "33:Docker"
   "41:添加 WordPress" "42:添加 Typecho" "43:站点列表" "44:下线站点（保留数据）" "45:重新上线站点" "46:环境检测页（check 子域名）"
   "51:3x-ui 面板 + 默认节点（Reality / VMess）" "52:Hysteria2" "53:WARP（本地代理）" "54:查看节点链接与账号" "55:添加节点（VMess / VLESS / Trojan / SS2022）" "56:magpie AI 网关（ai 子域名）"
-  "61:哪吒面板" "62:Uptime Kuma" "63:Vaultwarden" "64:Memos" "65:linkding" "66:安装以上全部" "67:Vaultwarden 注册开关" "68:New API（api 子域名）" "69:Notes 备忘录（ns 子域名）"
+  "61:哪吒面板" "62:Uptime Kuma" "63:Vaultwarden" "64:Memos" "65:linkding" "66:安装以上全部" "67:Vaultwarden 注册开关" "68:New API（api 子域名）" "69:Notes 备忘录（ns 子域名）" "610:vnStat 流量统计（安装 / 查看）"
   "71:安装每日备份任务" "72:立即备份（本机）" "73:从本机备份目录恢复" "74:SSH 密钥登录加固" "75:回滚 SSH 加固" "76:Bark 通知"
   "81:一键检测" "82:一键备份（整机迁移包）" "83:一键清理" "84:查看失败的服务" "85:查看容器" "86:查看磁盘" "87:查看服务日志" "88:一键还原" "89:重启服务"
-  "91:模块状态" "92:健康检查" "93:查看凭据" "94:应放行的端口" "95:更新全部应用" "96:更新单个模块" "97:卸载模块" "98:流量统计（今日 / 本月）"
+  "91:模块状态" "92:健康检查" "93:查看凭据" "94:应放行的端口" "95:更新全部应用" "96:更新单个模块" "97:卸载模块"
 )
-MENU_MODULES=(swap trim base caddy php-mariadb docker xui hysteria2 warp nezha kuma vaultwarden memos linkding newapi notes magpie checkpage backup ssh-hardening bark)
+MENU_MODULES=(swap trim base caddy php-mariadb docker xui hysteria2 warp nezha kuma vaultwarden memos linkding newapi notes magpie checkpage backup ssh-hardening bark vnstat)
 
 # 大字横幅。
 show_banner() {
@@ -37,7 +37,10 @@ menu_group() {
   while true; do
     printf '\n[%s] %s\n' "$group" "${MENU_GROUPS[group - 1]}"
     for item in "${MENU_ITEMS[@]}"; do
-      [[ "${item:0:1}" != "$group" ]] || printf '  %s) %s\n' "${item:1:1}" "${item#*:}"
+      [[ "${item:0:1}" != "$group" ]] || {
+        local num="${item%%:*}"
+        printf '  %s) %s\n' "${num:1}" "${item#*:}"
+      }
     done
     printf '  0) 返回\n'
     choice="$(ask "请选择" "0")"
@@ -65,7 +68,7 @@ main_menu() {
     case "$choice" in
       0) return 0 ;;
       [1-9]) menu_group "$choice" ;;
-      [1-9][1-9]) menu_code "$choice" ;;
+      [1-9][1-9] | 610) menu_code "$choice" ;;
       *) log_warn "无效选项。" ;;
     esac
     [[ "${OKKK_YES:-0}" != 1 ]] || return 0
@@ -188,6 +191,7 @@ menu_action() {
     56) run_module magpie ;;
     68) run_module newapi ;;
     69) run_module notes ;;
+    610) run_module vnstat ;;
     71) run_module backup ;;
     72) okk_sub backup run ;;
     73)
@@ -210,7 +214,6 @@ menu_action() {
     92) okk_sub doctor ;;
     93) creds_view "" ;;
     94) show_ports ;;
-    98) show_traffic ;;
     95) okk_sub update ;;
     96 | 97)
       name="$(menu_pick "${MENU_MODULES[@]}")" || return 0
@@ -218,15 +221,6 @@ menu_action() {
       ;;
     *) log_warn "无效编号：$1" ;;
   esac
-}
-
-show_traffic() {
-  if ! command -v vnstat >/dev/null 2>&1; then
-    log_warn "未安装 vnstat，请先运行 okk 23。"
-    return 1
-  fi
-  vnstat -d 7
-  vnstat -m 6
 }
 
 # 系统维护：对应《VPS 维护手册》。检测/备份/清理/还原由 modules/tools/vps.sh 完成。
